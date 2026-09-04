@@ -7,6 +7,12 @@
 
 IDs are stable — never renumber or reuse.
 
+## 🎯 Functionality
+
+- [ ] **FUNC-1** — **Third architectural style: Chinese.**
+  _Plain English: Erik's original ask was a choice between American, German, AND Chinese city styles — we deliberately built only two (American, German) first to prove the `cityStyle` mechanism cheaply, with Chinese always meant as the next one, not a rejected idea._
+  From the original scoping discussion: Chinese high-density residential reads as point-tower massing (tall, narrow footprint towers rather than the American/German recipes' low-rise blocks) with recessed balconies and AC-unit-studded facades, pale tile cladding on lower levels and glass-curtain families on taller ones. Same shape as the German rollout: add `'chinese'` as a third key in `GENERATORS` (`src/modules/buildings/generators.js`), a third option in the start-screen `STYLES` array (`src/modules/menu/index.js`), start with `res-low`/`res-high` (the zone types already covered for German) before the remaining zone types. `world.cityStyle` (`Config.cityStyle`, `?style=`) already accepts any string and falls back to the American recipe table for anything it doesn't recognize, so adding a third value needs no new World/Config plumbing — see `ARCHITECTURE.md`'s `world.cityStyle` section. District-level style mixing (one city with e.g. a German quarter and a Chinese quarter) was floated as a related but separate, later idea in the same discussion — not in scope for this item. **Effort:** unknown (comparable to the German res-low + res-high work already shipped). **Priority:** P3. **Source:** Erik, 2026-09-03/04 (original architecture-style scoping conversation).
+
 ## ⚙️ Infrastructure
 
 - [ ] **INFRA-1** — **Rename exercise: app, repo, and all surfaces.**
