@@ -81,6 +81,9 @@ const GERMAN_ROOF_TINTS = [
 const SHUTTER_TINTS = [[0.10, 0.22, 0.12], [0.11, 0.16, 0.24], [0.40, 0.12, 0.10], [0.86, 0.85, 0.80], [0.14, 0.14, 0.15]];
 /** Fachwerk (half-timber) frame — dark oak, occasionally near-black. */
 const TIMBER_FRAME = [0.16, 0.12, 0.09];
+/** Clinker-brick (Backstein) factory tints — deep reds/browns, darker and more saturated than the
+ *  WHITE-tinted default the American recipe's brick_red falls back to. */
+const GERMAN_BRICK_TINTS = [[0.40, 0.17, 0.13], [0.34, 0.15, 0.12], [0.28, 0.13, 0.11], [0.44, 0.20, 0.15], [0.24, 0.12, 0.10]];
 
 /** Per-recipe side outputs (chimney stacks / rooftop vents for the effects module), set by generate(). */
 let CUR = { stacks: [], vents: [] };
@@ -1488,9 +1491,134 @@ function officeGerman(b, lot, rng, mass, det) {
   return { height: top + 1.0, floors: total, residents: 0, jobs: Math.round((area * total) / 22), main: { x: centres[0].x, z: centres[0].z, w: centres[0].w, d: centres[0].d, h: top } };
 }
 
+/**
+ * ind (German): Backstein (clinker-brick) factory architecture for the traditional era (level 1-3) —
+ * dark red brick walls instead of the American recipe's WHITE-tinted brick default, and a saw-tooth
+ * (Sheddach / north-light) roof profile — repeated glazed-face wedges instead of one plain gable — the
+ * signature silhouette of 19th/early-20th-century German industrial architecture. Modern (level 4-5)
+ * stays a flat-roofed shed like the American recipe (that scale of building carries little national
+ * character either way), just with a render/corrugated palette instead of American MODERN_TINTS.
+ * Loading docks, chimney, tanks, yard clutter and fencing are unchanged from the American recipe — those
+ * read as functional/universal warehouse features, not stylistically American.
+ */
+function industrialGerman(b, lot, rng, mass, det) {
+  const L = b.level, w = lot.w, d = lot.d, seed = rng();
+  P(mass, 'plane', 'yard_asphalt', 0, 0.04, 0, w - 0.6, 1, d - 0.6, { color: [0.52, 0.52, 0.52] });
+  const sm = rng.range(2.5, 4);
+  const hw = Math.min(w - 2 * sm, 44), hd = Math.min(Math.max(10, d * rng.range(0.48, 0.62)), 26);
+  const hz = -d / 2 + 2.5 + hd / 2;
+  const hallH = [5.5, 6.5, 8, 9.5, 11][L - 1] + rng.range(-0.5, 0.8);
+  const modern = L >= 4;
+  const mat = modern ? rng.pick(['plaster', 'corrugated', 'plaster']) : 'brick_red';
+  const tint = modern ? (mat === 'corrugated' ? rng.pick(CORRUGATED_TINTS) : rng.pick(GERMAN_RENDER_TINTS)) : rng.pick(GERMAN_BRICK_TINTS);
+  const style = !modern ? STYLE.APARTMENT : mat === 'corrugated' ? STYLE.INDUSTRIAL_METAL : STYLE.INDUSTRIAL;
+  wallBox(mass, mat, 0, hz, hw, hallH, hd, fp(mat, style, style === STYLE.APARTMENT ? 4.0 : hallH, style === STYLE.APARTMENT ? 4.0 : hallH, rng.range(4, 5.5), 0.75, 0.35, seed), tint);
+  let roofTop = hallH;
+  if (!modern) {
+    // saw-tooth roof: repeated north-light wedges (tall glazed face on the north/-z side, per §3's
+    // "North = -Z") instead of the American recipe's single plain gable
+    const nTeeth = Math.max(2, Math.min(6, Math.round(hw / 8)));
+    const toothW = hw / nTeeth, toothH = toothW * rng.range(0.55, 0.75);
+    const roofColor = rng.pick(GERMAN_ROOF_TINTS);
+    for (let i = 0; i < nTeeth; i++) {
+      const tx = -hw / 2 + (i + 0.5) * toothW;
+      P(mass, 'wedge', 'tiles_a', tx, hallH - 0.05, hz, toothW + 0.15, toothH, hd + 0.4, { color: roofColor });
+      P(mass, 'box', 'glass_dark', tx, hallH + toothH * 0.55, hz - hd / 2 + 0.3, toothW - 0.5, toothH * 0.7, 0.1, { color: [0.20, 0.24, 0.28] });
+    }
+    roofTop = hallH + toothH;
+    for (let i = 0; i < Math.floor(hw / 9); i++) {
+      P(mass, 'cylLow', 'steel', -hw / 2 + 4.5 + i * 9, hallH - 0.3, hz, 0.8, 1.5, 0.8, { color: [0.6, 0.6, 0.62] });
+      CUR.vents.push({ x: -hw / 2 + 4.5 + i * 9, y: hallH + 1.2, z: hz });
+    }
+  } else {
+    for (let i = 0; i < Math.floor(hw / 8); i++) P(mass, 'box', 'glass_dark', -hw / 2 + 4 + i * 8, hallH, hz, 2.4, 0.5, hd * 0.6, { color: [0.42, 0.48, 0.54] });
+    rooftopUnits(mass, det, rng, 0, hz, hw, hd, hallH, rng.int(2, 5), { solar: rng.chance(0.5) ? rng.int(10, 24) : 0 });
+  }
+  // ---- loading docks on the front face — unchanged from the American recipe (universal warehouse kit) ----
+  const frontZ = hz + hd / 2;
+  const dl = dockLayout(hw);
+  P(mass, 'box', 'concrete', 0, 0, frontZ + 1.2, hw * 0.88, 1.12, 2.4, plain('concrete'));
+  P(mass, 'box', 'paint', 0, 1.02, frontZ + 2.40, hw * 0.88, 0.12, 0.14, { color: [0.62, 0.56, 0.18] });
+  if (style === STYLE.INDUSTRIAL) {
+    for (let i = 0; i < dl.nD; i++) {
+      const x = dl.centre(i);
+      for (const sgn of [-1, 1]) P(mass, 'box', 'metal_dark', x + sgn * (dl.doorW / 2 + 0.18), 0.72, frontZ + 0.12, 0.26, 0.42, 0.26, { color: [0.13, 0.13, 0.14] });
+      P(det, 'box', 'metal_dark', x, 1.02, frontZ + 2.42, dl.doorW - 0.5, 0.10, 0.30, { color: [0.20, 0.20, 0.21], t: 1 });
+      P(mass, 'box', 'paint', x, Math.min(hallH - 0.5, 4.62), frontZ + 0.5, dl.doorW + 0.5, 0.16, 1.15, { color: [0.46, 0.45, 0.43] });
+      P(det, 'cylLow', 'paint', x + dl.doorW / 2 + 0.9, 0, frontZ + 1.9, 0.22, 1.0, 0.22, { color: [0.60, 0.50, 0.14], t: 1 });
+    }
+  } else {
+    const nDoors = Math.max(1, Math.floor((hw - 4) / 5.5));
+    for (let i = 0; i < nDoors; i++) {
+      const x = -hw / 2 + 2 + (i + 0.5) * ((hw - 4) / nDoors);
+      P(mass, 'box', 'paint', x, 1.15, frontZ + 0.06, 3.0, 3.4, 0.12, { color: rng.pick([[0.22, 0.26, 0.32], [0.36, 0.36, 0.37], [0.18, 0.18, 0.19], [0.40, 0.22, 0.15]]) });
+      P(det, 'box', 'metal_dark', x, 0.2, frontZ + 2.45, 3.0, 0.5, 0.12, { color: [0.12, 0.12, 0.12], t: 1 });
+      P(det, 'box', 'paint', x, 4.55, frontZ + 0.5, 3.2, 0.18, 1.0, { color: [0.50, 0.49, 0.47] });
+    }
+  }
+  const gutC = [0.44, 0.45, 0.46];
+  P(mass, 'box', 'paint', 0, hallH - 0.32, frontZ + 0.10, hw + 0.2, 0.16, 0.18, { color: gutC });
+  for (const sgn of [-1, 1]) {
+    P(mass, 'box', 'paint', sgn * (hw / 2 - 0.35), 0, frontZ + 0.10, 0.16, hallH - 0.30, 0.16, { color: gutC });
+    P(det, 'box', 'paint', sgn * (hw / 2 - 0.35), 0, hz - hd / 2 - 0.10, 0.16, hallH - 0.30, 0.16, { color: gutC, t: 1 });
+    P(det, 'box', 'pave_concrete', sgn * (hw / 2 - 0.35), 0, frontZ + 0.32, 0.6, 0.10, 0.5, { color: [0.48, 0.47, 0.45], t: 1 });
+  }
+  // company signage over the docks — a touch smaller/more restrained than the American recipe
+  {
+    const sw = Math.min(hw * 0.28, 6.0);
+    P(mass, 'box', 'metal_dark', -hw * 0.24, hallH - 1.5, frontZ + 0.10, sw + 0.24, sw / 5 + 0.24, 0.10, { color: [0.24, 0.25, 0.26] });
+    P(mass, 'panel', 'sign', -hw * 0.24, hallH - 1.4, frontZ + 0.17, sw, sw / 5, 1, { variant: rng.int(0, 7) });
+  }
+  // office annex at the front corner — rendered in the German palette, not the American recipe's MODERN_TINTS
+  const aw = Math.min(10, hw * 0.35), ah = L >= 3 ? 6.8 : 3.6;
+  const aMat = rng.pick(['plaster', 'brick_white', 'concrete_wall']);
+  wallBox(mass, aMat, -hw / 2 + aw / 2 + 0.5, frontZ + 3.0, aw, ah, 6, fp(aMat, STYLE.APARTMENT, 3.2, 3.2, 3.0, 0.6, 0.5, seed * 0.6), aMat === 'plaster' ? rng.pick(GERMAN_RENDER_TINTS) : WHITE);
+  // chimney — unchanged from the American recipe
+  if (L >= 3 && rng.chance(L >= 4 ? 0.42 : 0.24)) {
+    const ch = rng.range(18, 34), cd = rng.range(1.4, 2.4);
+    const cMat = L <= 3 ? 'brick_cyl' : 'concrete_cyl';
+    P(mass, 'cyl', cMat, hw / 2 - 2.5, 0, hz - hd / 2 + 2.5, cd, ch, cd);
+    P(mass, 'cyl', 'metal_dark', hw / 2 - 2.5, ch, hz - hd / 2 + 2.5, cd + 0.3, 0.6, cd + 0.3, { color: [0.3, 0.3, 0.32] });
+    CUR.stacks.push({ x: hw / 2 - 2.5, y: ch + 0.6, z: hz - hd / 2 + 2.5, r: cd / 2 });
+  }
+  // tanks/silos, yard clutter, fencing — all unchanged from the American recipe (universal)
+  const yardX = w / 2 - sm / 2 - 1;
+  if (L >= 2 && sm > 3.2) {
+    const n = rng.int(1, 3);
+    for (let i = 0; i < n; i++) {
+      const dia = Math.min(sm - 1.2, rng.range(3.5, 6)), th = rng.range(5, 9);
+      const tz = hz - hd / 2 + 3 + i * (dia + 1.5);
+      if (tz + dia / 2 > frontZ) break;
+      P(mass, 'cyl', 'metal_tank', yardX, 0, tz, dia, th, dia, { color: [1.02, 1.04, 1.05] });
+      P(mass, 'dome', 'metal_tank', yardX, th, tz, dia, dia * 0.22, dia, { color: [1.12, 1.13, 1.12] });
+      P(det, 'cylLow', 'steel', yardX - dia / 2 - 0.4, 0, tz, 0.3, th * 0.9, 0.3, { t: 1 });
+      P(det, 'cylLow', 'steel', yardX - dia / 2 - 0.4 - (yardX - dia / 2 - 0.4 - hw / 2) / 2, th * 0.8, tz, 0.3, yardX - dia / 2 - 0.4 - hw / 2, 0.3, { rz: Math.PI / 2 });
+    }
+  }
+  if (L >= 4 && d - hd - 5 > 8) {
+    const n = rng.int(2, 4);
+    for (let i = 0; i < n; i++) {
+      const sx = -hw / 2 + 3 + i * 3.6, sz = frontZ + 9;
+      if (sz > d / 2 - 2) break;
+      P(mass, 'cyl', 'paint', sx, 0, sz, 3.0, rng.range(11, 15), 3.0, { color: [0.60, 0.59, 0.56] });
+      P(mass, 'cone', 'metal_dark', sx, 13, sz, 3.2, 1.6, 3.2, { color: [0.6, 0.6, 0.62] });
+    }
+  }
+  const clutter = rng.int(1, 4);
+  for (let i = 0; i < clutter; i++) {
+    const cx = rng.range(-w / 2 + 4, w / 2 - 4), cz = rng.range(frontZ + 4, d / 2 - 4);
+    if (cz < frontZ + 3.5) continue;
+    if (rng.chance(0.6)) P(mass, 'box', 'paint', cx, 0, cz, rng.chance(0.5) ? 6.0 : 12.0, 2.6, 2.4, { color: rng.pick(CONTAINER), ry: rng.chance(0.5) ? 0 : Math.PI / 2 });
+    else for (let k = 0; k < 3; k++) P(det, 'box', 'wood', cx + k * 1.3, 0, cz, 1.2, rng.range(0.6, 1.4), 1.2);
+  }
+  lotPerimeterFence(det, w, d, 2.2, 'chain', GREY, 9);
+  const jobs = Math.max(4, Math.round((hw * hd) / (L >= 4 ? 90 : 60) + 6));
+  return { height: roofTop, floors: 1 + (L >= 3 ? 1 : 0), residents: 0, jobs, main: { x: 0, z: hz, w: hw, d: hd, h: hallH } };
+}
+
 const GENERATORS = {
   american: { 'res-low': house, 'res-high': apartment, 'com-low': shop, 'com-high': mixed, office, ind: industrial },
-  german: { 'res-low': houseGerman, 'res-high': apartmentGerman, 'com-low': shopGerman, 'com-high': mixedGerman, office: officeGerman },
+  german: { 'res-low': houseGerman, 'res-high': apartmentGerman, 'com-low': shopGerman, 'com-high': mixedGerman, office: officeGerman, ind: industrialGerman },
 };
 
 /**
