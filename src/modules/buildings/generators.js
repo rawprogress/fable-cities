@@ -977,7 +977,7 @@ function industrial(b, lot, rng, mass, det) {
 // falls back to the American recipe (see GENERATORS / generate() below).
 
 /** Window shutters (Fensterläden) flanking a subset of window bays on the street-facing wall. */
-function shutters(det, rng, hx, hz, hw, hd, floors, floorH, groundH = floorH) {
+function shutters(det, rng, hx, hz, hw, hd, floors, floorH, groundH = floorH, fromFloor = 0) {
   const bayW = Math.min(2.0, hw / 3);
   const L = bayLayout(hw, bayW);
   const doorBay = Math.floor(L.nB * 0.5);
@@ -985,7 +985,7 @@ function shutters(det, rng, hx, hz, hw, hd, floors, floorH, groundH = floorH) {
   const winW = Math.min(bayW * 0.5, 1.1), winH = 1.5;
   const shW = winW * 0.6, shT = 0.05;
   const col = rng.pick(SHUTTER_TINTS);
-  for (let f = 0; f < floors; f++) {
+  for (let f = fromFloor; f < floors; f++) {
     const y = f === 0 ? groundH * 0.46 : groundH + (f - 1) * floorH + floorH * 0.46;
     for (let i = 0; i < L.nB; i++) {
       if (f === 0 && i === doorBay) continue;
@@ -1248,9 +1248,93 @@ function apartmentGerman(b, lot, rng, mass, det) {
   return { height: top + rh, floors, residents, jobs, main: { x: 0, z: hz, w: hw, d: hd, h: wallH } };
 }
 
+/**
+ * com-low (German): Altstadt Geschäftshaus — a shopfront at street level with rendered, shuttered
+ * floors above (the historic Central European shop-with-apartments-above pattern) instead of the
+ * American recipe's awning-heavy strip-mall reading. Pitched roof on levels 1-3, matching the res-low/
+ * res-high recipes; no rooftop billboard — that reads as an American highway-strip feature, not a
+ * German high-street one.
+ */
+function shopGerman(b, lot, rng, mass, det) {
+  const L = b.level, w = lot.w, d = lot.d, seed = rng();
+  const sm = rng.range(0.4, 0.9), fm = 0.7;
+  const hw = w - 2 * sm;
+  const hd = Math.min(Math.max(8, d * rng.range(0.55, 0.72)), 20);
+  const hz = d / 2 - fm - hd / 2;
+  const floors = [1, rng.int(1, 2), 2, rng.int(2, 3), 3][L - 1];
+  const groundH = 3.9, floorH = 2.95;
+  const pitchedRoof = L <= 3;
+  const wallH = groundH + (floors - 1) * floorH + 0.4;
+  const mats = [['plaster'], ['plaster_painted', 'plaster'], ['plaster', 'plaster_painted', 'brick_red'], ['plaster', 'plaster_painted', 'brick_white'], ['plaster', 'brick_white', 'concrete_wall']][L - 1];
+  const mat = rng.pick(mats);
+  const tint = mat.startsWith('brick') ? WHITE : rng.pick(GERMAN_RENDER_TINTS);
+  const bayW = rng.range(2.6, 3.4);
+  wallBox(mass, mat, 0, hz, hw, wallH, hd, fp(mat, STYLE.RETAIL, floorH, groundH, bayW, 0.5, 0.7, seed), tint);
+
+  // shutters on the floors above the shopfront only — the ground floor is glazing, not punched windows
+  if (floors > 1) shutters(det, rng, 0, hz, hw, hd, floors, floorH, groundH, 1);
+
+  // awnings and signs per shopfront bay — same mechanism as the American recipe
+  const lay = bayLayout(hw, bayW);
+  const nb = lay.nB, bay = lay.bay;
+  const awnCol = rng.pick(AWNING);
+  const awnings = rng.chance(0.85);
+  const frontZ = hz + hd / 2;
+  const unitBays = Math.max(1, Math.round(nb / rng.int(1, 3)));
+  const corniceCol = tint.map((c) => Math.min(1, c * 1.08));
+  P(mass, 'box', 'paint', 0, groundH - 0.06, frontZ + 0.10, hw, 0.20, 0.34, { color: corniceCol });
+  for (let i = 0; i < nb; i++) {
+    const x = lay.x0 + (i + 0.5) * bay;
+    if (awnings && (i % 3 !== 2 || nb <= 2)) awning(det, x, groundH - 1.45, frontZ, bay - 0.5, (Math.floor(i / unitBays)) % 2 < 1 ? awnCol : rng.pick(AWNING), rng);
+  }
+  for (let u = 0; u < nb; u += unitBays) {
+    const nBays = Math.min(unitBays, nb - u);
+    const x = lay.x0 + (u + nBays / 2) * bay;
+    const sw = Math.min(nBays * bay - 0.6, 3.6);
+    P(mass, 'panel', 'sign', x, groundH - 0.80, frontZ + 0.08, sw, sw / 5, 1, { variant: rng.int(0, 7) });
+  }
+
+  // cornice (Sims) under the roofline, then a pitched roof (Altstadt) or a flat roof + rooftop plant
+  P(mass, 'box', 'paint', 0, wallH - 0.16, hz, hw + 0.24, 0.20, hd + 0.24, { color: corniceCol });
+  let rh = 0;
+  if (pitchedRoof) {
+    const ov = rng.range(0.30, 0.45), pitch = rng.range(0.55, 0.8);
+    const ridgeAlongX = hw >= hd;
+    const rw = hw + 2 * ov, rd = hd + 2 * ov;
+    const span = (ridgeAlongX ? hd : hw) + 2 * ov;
+    rh = span / 2 * Math.tan(pitch);
+    const roofMat = rng.pick(['tiles_a', 'tiles_b']);
+    const roofColor = rng.pick(GERMAN_ROOF_TINTS);
+    const ratio = Math.min(rw, rd) / Math.max(rw, rd);
+    const roofGeo = ratio > 0.85 ? 'hip50' : ratio > 0.62 ? 'hip35' : 'hip25';
+    if (ridgeAlongX) P(mass, roofGeo, roofMat, 0, wallH, hz, rw, rh, rd, { color: roofColor });
+    else P(mass, roofGeo, roofMat, 0, wallH, hz, rd, rh, rw, { color: roofColor, ry: Math.PI / 2 });
+    if (floors >= 2 && rng.chance(0.5)) { // a Dachgeschoss dormer, same family as the apartment recipe
+      const dz = hz + hd * 0.16, dy = wallH + rh * 0.4;
+      P(mass, 'box', mat, 0, dy - 0.7, dz, 1.6, 1.35, 1.3, fp(mat, STYLE.HOUSE, floorH, floorH, 1.6, 0.5, 0.6, seed * 2), tint);
+      P(mass, 'gable', roofMat, 0, dy + 0.6, dz, 1.9, 0.5, 1.7, { color: roofColor, ry: Math.PI / 2 });
+    }
+  } else {
+    bulkhead(mass, det, rng, -hw * 0.28, hz - hd * 0.25, wallH, 2.4, 2.2, 2.2);
+    rooftopUnits(mass, det, rng, 0, hz, hw, hd, wallH, rng.int(1, 2), { antennas: rng.int(0, 2), tank: rng.chance(0.3), vents: false });
+  }
+
+  // rear yard: asphalt, dumpster, chain fence — universal, unchanged from the American recipe
+  const yardD = d - fm - hd - 0.6;
+  if (yardD > 3) {
+    P(mass, 'plane', 'yard_asphalt', 0, 0.04, -d / 2 + yardD / 2 + 0.3, w - 0.6, 1, yardD, { color: [0.52, 0.52, 0.52] });
+    P(det, 'box', 'paint', -w / 2 + 1.6, 0, -d / 2 + 1.4, 1.8, 1.3, 1.1, { color: rng.pick([[0.15, 0.4, 0.2], [0.2, 0.3, 0.55], [0.35, 0.35, 0.35]]), t: 1 });
+    fenceRun(det, 'chain', -w / 2 + 0.3, -d / 2 + 0.3, w / 2 - 0.3, -d / 2 + 0.3, 2.0, GREY);
+  }
+  if (L >= 3) P(mass, 'plane', 'pave_concrete', 0, 0.038, 0, w - 0.5, 1, d - 0.5, { color: [0.47, 0.47, 0.46] });
+  P(mass, 'plane', 'pave_slabs', 0, 0.045, d / 2 - fm / 2, w - 0.4, 1, fm + 0.3, { color: [0.62, 0.62, 0.61] });
+  const jobs = Math.max(3, Math.round((hw * hd) / 42 + (floors - 1) * hw * hd / 60));
+  return { height: wallH + rh, floors, residents: 0, jobs, main: { x: 0, z: hz, w: hw, d: hd, h: wallH } };
+}
+
 const GENERATORS = {
   american: { 'res-low': house, 'res-high': apartment, 'com-low': shop, 'com-high': mixed, office, ind: industrial },
-  german: { 'res-low': houseGerman, 'res-high': apartmentGerman },
+  german: { 'res-low': houseGerman, 'res-high': apartmentGerman, 'com-low': shopGerman },
 };
 
 /**
