@@ -1394,9 +1394,103 @@ function mixedGerman(b, lot, rng, mass, det) {
   return { height: Math.max(crownTop, top), floors: pf + tf, residents, jobs, main: { x: tx, z: tz, w: tw, d: td, h: top } };
 }
 
+/**
+ * office (German): same tiered/setback high-rise structure as the American recipe (structural, not
+ * stylistic), disciplined the same way com-high is — render/masonry is the default on every tier, glass
+ * is a rare accent on the topmost tier only (the American recipe has it backwards: glass is the default,
+ * render the accent), and a restrained crown — flat parapet, stepped setback, chamfered cap or cornice +
+ * lantern only, never the mast-and-beacons spire or glazed lightbox. Ground floor drops the American
+ * recipe's revolving-door drum and full glass lobby wall for a simpler rendered portal.
+ */
+function officeGerman(b, lot, rng, mass, det) {
+  const L = b.level, w = lot.w, d = lot.d, seed = rng();
+  const bw = Math.min(w - 4, 40), bd = Math.min(d - 5, 32), bz = d / 2 - 3.2 - bd / 2;
+  const floorH = 3.4, groundH = 4.2;
+  const maxF = 8 + Math.floor((w * d) / 24);
+  const doorCol = rng.pick(DOOR_TINTS);
+  let top;
+  if (L <= 2) {
+    const floors = Math.min(maxF, L === 1 ? rng.int(3, 4) : rng.int(5, 7));
+    const mat = rng.pick(['plaster', 'plaster_painted', 'brick_white', 'concrete_wall']);
+    const tint = mat === 'brick_white' || mat === 'concrete_wall' ? WHITE : rng.pick(GERMAN_RENDER_TINTS);
+    const h = groundH + (floors - 1) * floorH + 0.7;
+    wallBox(mass, mat, 0, bz, bw, h, bd, fp(mat, STYLE.APARTMENT, floorH, groundH, rng.range(2.6, 3.4), 0.5, 0.55, seed), tint);
+    top = h;
+    bulkhead(mass, det, rng, bw * 0.2, bz, top, 4.0, 3.4, 2.6, [0.56, 0.57, 0.59]);
+    rooftopUnits(mass, det, rng, 0, bz, bw, bd, top, rng.int(2, 4), { antennas: rng.int(1, 2), solar: rng.chance(0.4) ? rng.int(4, 10) : 0, vents: false });
+    P(mass, 'plane', 'pave_slabs', 0, 0.045, 0, w - 0.4, 1, d - 0.4, { color: [0.60, 0.60, 0.59] });
+    const fz0 = bz + bd / 2, corniceCol0 = tint.map((c) => Math.min(1, c * 1.08));
+    P(mass, 'box', 'paint', 0, 0.02, fz0 + 0.02, 3.0, groundH - 0.6, 0.1, { color: corniceCol0 });
+    P(mass, 'box', 'paint', 0, 0.05, fz0 + 0.08, 2.4, groundH - 1.0, 0.08, { color: doorCol });
+    return { height: top, floors, residents: 0, jobs: Math.round((bw * bd * floors) / 20), main: { x: 0, z: bz, w: bw, d: bd, h: top } };
+  }
+  const total = Math.max(8, Math.min(maxF, [0, 0, rng.int(9, 14), rng.int(14, 22), rng.int(22, 34)][L - 1]));
+  const tiers = L >= 4 ? 3 : 2;
+  const split = tiers === 3 ? [0.4, 0.35, 0.25] : [0.55, 0.45];
+  const scales = tiers === 3 ? [1, 0.80, 0.62] : [1, 0.76];
+  const glassTint = rng.pick(GLASS_TINTS);
+  const renderTint = rng.pick(GERMAN_RENDER_TINTS);
+  const mullionBay = rng.range(1.6, 2.2);
+  let y = 0, floorsLeft = total;
+  const centres = [];
+  let topMat = 'plaster', topTint = renderTint;
+  for (let t = 0; t < tiers; t++) {
+    const fl = t === tiers - 1 ? floorsLeft : Math.max(2, Math.round(total * split[t]));
+    floorsLeft -= fl;
+    const tw = bw * scales[t], td = bd * scales[t];
+    const ox = t === 0 ? 0 : rng.range(-(bw - tw) / 2 * 0.6, (bw - tw) / 2 * 0.6);
+    const oz = t === 0 ? bz : bz + rng.range(-(bd - td) / 2 * 0.6, (bd - td) / 2 * 0.6);
+    const h = (t === 0 ? groundH - floorH : 0) + fl * floorH + 0.7;
+    // glass only as a rare accent on the topmost tier — render/masonry is the default on every tier
+    const glassHere = t === tiers - 1 && rng.chance(0.3);
+    const mat = glassHere ? 'glass' : rng.pick(['plaster', 'plaster_painted', 'brick_white', 'concrete_wall']);
+    const matTint = glassHere ? glassTint : mat === 'brick_white' || mat === 'concrete_wall' ? WHITE : renderTint;
+    const params = fp(mat, mat === 'glass' ? STYLE.CURTAIN : STYLE.APARTMENT, floorH, t === 0 ? groundH : floorH, mat === 'glass' ? mullionBay : rng.range(2.4, 3.1), 0.5, 0.55, seed * (1 + t * 0.37));
+    P(mass, 'box', mat, ox, y - (t ? 0.05 : 0), oz, tw, h, td, { ...params, color: matTint });
+    topMat = mat; topTint = matTint;
+    centres.push({ x: ox, z: oz, w: tw, d: td, top: y + h });
+    y += h - 0.05;
+  }
+  top = y + 0.05;
+  const c = centres[centres.length - 1];
+  // restrained crown only — never the American recipe's mast-and-beacons spire or glazed lightbox
+  const oKind = [0, 0, 1, 1, 2, 3][Math.floor(rng() * 6)];
+  const crownTop = crown(mass, det, rng, oKind, c.x, c.z, c.w, c.d, top, topMat, topTint,
+    (k) => fp(topMat, topMat === 'glass' ? STYLE.CURTAIN : STYLE.APARTMENT, floorH, floorH, topMat === 'glass' ? mullionBay : 2.8, 0.5, 0.55, seed * k));
+  bulkhead(mass, det, rng, c.x + c.w * 0.2, c.z - c.d * 0.16, top, c.w * 0.34, c.d * 0.34, 3.0, [0.44, 0.46, 0.49]);
+  top = Math.max(top, crownTop);
+  P(mass, 'box', 'pave_concrete', c.x, top, c.z, c.w + 0.34, 0.86, c.d + 0.34, { color: [0.44, 0.44, 0.43] });
+  P(mass, 'box', 'pave_concrete', c.x, top + 0.86, c.z, c.w + 0.52, 0.13, c.d + 0.52, { color: [0.52, 0.52, 0.50] });
+  P(mass, 'box', 'pave_concrete', c.x, top + 0.10, c.z, c.w - 0.34, 0.06, c.d - 0.34, { color: [0.36, 0.36, 0.35] });
+  for (let i = 0; i < rng.int(1, 3); i++) {
+    const cx = c.x + rng.range(-c.w / 2 + 2, c.w / 2 - 2), cz = c.z + rng.range(-c.d / 2 + 2, c.d / 2 - 2);
+    const ch = rng.range(2.0, 2.8), cr = rng.range(1.8, 2.4);
+    P(mass, 'cyl', 'metal_tank', cx, top, cz, cr, ch, cr, { color: [1.24, 1.25, 1.24] });
+    P(det, 'cylLow', 'steel', cx, top + ch * 0.34, cz, cr + 0.10, 0.11, cr + 0.10, { color: [0.60, 0.61, 0.62], t: 1 });
+    P(mass, 'cylLow', 'metal_dark', cx, top + ch, cz, cr * 0.86, 0.14, cr * 0.86, { color: [0.34, 0.35, 0.36] });
+  }
+  for (let t = 0; t < centres.length - 1; t++) {
+    const ct = centres[t];
+    rooftopUnits(mass, det, rng, ct.x + (ct.w - centres[t + 1].w) / 2 * (rng.chance(0.5) ? 1 : -1) * 0.8, ct.z, (ct.w - centres[t + 1].w) * 0.7 + 3, ct.d * 0.6, ct.top, rng.int(1, 2), { vents: false });
+  }
+  // ---- ground floor: rendered plinth, a modest portal — no revolving door drum, no glass lobby wall ----
+  const fz = bz + bd / 2;
+  const corniceCol = renderTint.map((c) => Math.min(1, c * 1.08));
+  P(mass, 'box', 'pave_concrete', 0, 0, bz, bw + 0.24, 0.7, bd + 0.24, { color: [0.42, 0.41, 0.39] });
+  P(mass, 'box', 'paint', 0, 0, fz + 0.04, 3.4, groundH - 0.6, 0.1, { color: corniceCol });
+  P(mass, 'box', 'paint', 0, 0.03, fz + 0.10, 2.8, groundH - 1.0, 0.08, { color: doorCol });
+  P(mass, 'box', 'paint', 0, groundH - 0.24, fz + 0.7, 3.8, 0.16, 1.2, { color: corniceCol });
+  P(det, 'box', 'lamp', 1.6, groundH - 1.3, fz + 0.14, 0.2, 0.3, 0.14, { color: [1, 0.88, 0.66], t: 1 });
+  P(mass, 'panel', 'sign', -bw / 2 + 3.0, groundH - 1.3, fz + 0.5, 3.0, 0.6, 1, { variant: rng.int(0, 7) });
+  P(mass, 'plane', 'pave_slabs', 0, 0.045, 0, w - 0.4, 1, d - 0.4, { color: [0.60, 0.60, 0.59] });
+  for (let i = 0; i < 3; i++) P(det, 'box', 'hedge', -w / 2 + 2.5 + i * ((w - 5) / 2), 0, d / 2 - 1.6, 1.8, 0.6, 1.2, { color: rng.pick(HEDGE_TINTS), t: 1 });
+  const area = centres.reduce((n, ct) => n + ct.w * ct.d, 0) / centres.length;
+  return { height: top + 1.0, floors: total, residents: 0, jobs: Math.round((area * total) / 22), main: { x: centres[0].x, z: centres[0].z, w: centres[0].w, d: centres[0].d, h: top } };
+}
+
 const GENERATORS = {
   american: { 'res-low': house, 'res-high': apartment, 'com-low': shop, 'com-high': mixed, office, ind: industrial },
-  german: { 'res-low': houseGerman, 'res-high': apartmentGerman, 'com-low': shopGerman, 'com-high': mixedGerman },
+  german: { 'res-low': houseGerman, 'res-high': apartmentGerman, 'com-low': shopGerman, 'com-high': mixedGerman, office: officeGerman },
 };
 
 /**
