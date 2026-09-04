@@ -6,7 +6,7 @@
  * by the time the registry gets here the screen has already been shown and dismissed.
  *
  * Contract (called by core):
- *   showStartScreen(ctx) -> Promise<{ mode:'new'|'demo', seed:number, cityName:string, quality?:string }>
+ *   showStartScreen(ctx) -> Promise<{ mode:'new'|'demo', seed:number, cityName:string, quality?:string, cityStyle?:string }>
  *   setProgress(fraction, text)   optional, mirrors the core loading bar
  *   hide()
  *
@@ -33,6 +33,10 @@ const QUALITIES = [
   ['medium', 'Medium', 'For laptops and integrated graphics.'],
   ['high', 'High', 'Recommended. Soft shadows, AO, water reflections.'],
   ['ultra', 'Ultra', '4K shadows and the longest draw distance.'],
+];
+const STYLES = [
+  ['american', 'American', 'Shingle & hip roofs, attached garages, wide lawns.'],
+  ['german', 'German', 'Steep tiled roofs, rendered facades, shuttered windows.'],
 ];
 
 let root = null;
@@ -67,13 +71,14 @@ export function showStartScreen(ctx, opts = {}) {
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const restored = readStore();
   const currentQuality = config.quality || 'high';
+  const currentStyle = config.cityStyle === 'german' ? 'german' : 'american';
   const seed0 = clampSeed(restored && Number.isFinite(restored.seed) ? restored.seed : config.seed);
   const name0 = (restored && restored.cityName) || '';
 
   root = document.createElement('div');
   root.className = 'fm-root';
   root.dataset.phase = 'choose';
-  root.innerHTML = markup(seed0, suggestName(seed0), name0, currentQuality);
+  root.innerHTML = markup(seed0, suggestName(seed0), name0, currentQuality, currentStyle);
   document.body.appendChild(root);
 
   const $ = (sel) => root.querySelector(sel);
@@ -87,6 +92,7 @@ export function showStartScreen(ctx, opts = {}) {
     seedmap: $('#fm-seedmap'),
     seedTag: $('#fm-seed-tag'),
     qnote: $('#fm-qnote'),
+    stylenote: $('#fm-stylenote'),
     newBtn: $('#fm-new'),
     demoBtn: $('#fm-demo'),
     help: $('#fm-help'),
@@ -157,16 +163,28 @@ export function showStartScreen(ctx, opts = {}) {
     });
   }
 
+  // ---- architectural style ------------------------------------------------------------------
+  const setStyleNote = (s) => {
+    const row = STYLES.find((r) => r[0] === s);
+    if (els.stylenote) els.stylenote.textContent = row ? row[2] : '';
+  };
+  setStyleNote(currentStyle);
+  for (const input of root.querySelectorAll('input[name="fm-style"]')) {
+    on(input, 'change', () => setStyleNote(input.value));
+  }
+
   // ---- choices ----------------------------------------------------------------------------
   const wasPaused = world.time.paused;
   const choose = (mode) => {
     if (!root || root.dataset.phase !== 'choose') return;
     const seed = clampSeed(parseInt(els.seedInput.value, 10));
     const cityName = (els.nameInput.value || els.nameInput.placeholder || 'New Fable').trim().slice(0, 28);
+    const styleInput = root.querySelector('input[name="fm-style"]:checked');
+    const cityStyle = styleInput ? styleInput.value : currentStyle;
     world.time.paused = wasPaused;
     if (preview) { setTimeout(hide, 60); }
     else { enterLoading(mode, seed, cityName); watchCoreProgress(events); }
-    const choice = { mode, seed, cityName, quality: currentQuality };
+    const choice = { mode, seed, cityName, quality: currentQuality, cityStyle };
     if (resolveChoice) { const r = resolveChoice; resolveChoice = null; r(choice); }
   };
   on(els.newBtn, 'click', () => choose('new'));
@@ -381,11 +399,14 @@ function writeStore(obj) {
 
 // ------------------------------------------------------------------------------------------ view
 
-function markup(seed, suggested, cityName, quality) {
+function markup(seed, suggested, cityName, quality, style) {
   const arrow = '<svg class="fm-choice__go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M12 5l7 7-7 7"/></svg>';
   const q = QUALITIES.map(([id, label]) => `
         <input type="radio" name="fm-quality" id="fm-q-${id}" value="${id}"${id === quality ? ' checked' : ''}>
         <label for="fm-q-${id}">${label}</label>`).join('');
+  const st = STYLES.map(([id, label]) => `
+        <input type="radio" name="fm-style" id="fm-s-${id}" value="${id}"${id === style ? ' checked' : ''}>
+        <label for="fm-s-${id}">${label}</label>`).join('');
 
   return `
   <div id="fm-bg-fallback" class="fm-bg-fallback" aria-hidden="true"></div>
@@ -444,6 +465,12 @@ function markup(seed, suggested, cityName, quality) {
           <legend class="fm-legend">Graphics quality</legend>
           <div class="fm-seg">${q}</div>
           <p class="fm-qnote" id="fm-qnote"></p>
+        </fieldset>
+
+        <fieldset class="fm-quality">
+          <legend class="fm-legend">Architecture</legend>
+          <div class="fm-seg" style="grid-template-columns:repeat(2,1fr)">${st}</div>
+          <p class="fm-qnote" id="fm-stylenote"></p>
         </fieldset>
 
         <div class="fm-choices">
