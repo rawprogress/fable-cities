@@ -8,10 +8,11 @@ stack).
 
 A browser-based city builder in Three.js + Vite, plain ES modules (no
 TypeScript) — a fork of `rawprogress/fable-cities` (MIT). The player either
-grows an empty seeded map or watches a scripted demo city. Currently
-mid-rollout on a `cityStyle` mechanism (`american` default, `german` in
-progress, `chinese` backlogged as `FUNC-1`) that lets building recipes vary
-by architectural style — see `ARCHITECTURE.md` §5.
+grows an empty seeded map or watches a scripted demo city. Has a
+`cityStyle` mechanism (`american` default) that lets building recipes vary
+by architectural style — see `ARCHITECTURE.md` §5. `german` is now complete
+across all six zone types (`res-low`, `res-high`, `com-low`, `com-high`,
+`office`, `ind`); `chinese` is backlogged as `FUNC-1`, not started.
 
 ## Stack
 
@@ -31,16 +32,23 @@ See `AGENTS.md` §Pre-flight — today's real gate is `npm run build` +
 
 ## Open backlog (summary)
 
-12 open items, all `P2`/`P3`, nothing in progress. Full detail and IDs in
-`BACKLOG.md`.
+24 open items, nothing in progress. Full detail and IDs in `BACKLOG.md` —
+this summary was last refreshed 2026-09-04 after the QA-review pass added
+`FUNC-3`/`FUNC-4`, `UX-3`, and new 🐞 Bugs / 🔒 Security sections; re-check
+the actual counts there before trusting this paragraph if it's been a
+while.
 
 - 🎯 Functionality: `FUNC-1` (Chinese style), `FUNC-2` (historic-era toggle —
-  flagged as needing its own scoping pass before implementation)
-- 🎨 UI/UX: `UX-1` (German landmarks), `UX-2` (German vehicle mix)
+  flagged as needing its own scoping pass), `FUNC-3` (no save/load),
+  `FUNC-4` (no bankruptcy consequence)
+- 🎨 UI/UX: `UX-1` (German landmarks), `UX-2` (German vehicle mix), `UX-3`
+  (modal focus trap)
 - 🧪 Testing: `TEST-1` (unit tests), `TEST-2` (formalize e2e smoke test)
 - ⚙️ Infrastructure: `INFRA-1` (rename/fork) plus `INFRA-4`–`INFRA-8` — the
   parity-with-Compass PM/quality initiative. `INFRA-2`/`INFRA-3` (this file
-  and `AGENTS.md`) shipped as of the entry below.
+  and `AGENTS.md`) already shipped.
+- 🐞 Bugs / 🔒 Security: several items from the same QA-review pass — see
+  `BACKLOG.md` directly, not summarized here yet.
 
 ## Known pitfalls
 
@@ -54,6 +62,52 @@ See `AGENTS.md` §Pre-flight — today's real gate is `npm run build` +
   remote situation.
 
 ## Recent context
+
+### 2026-09-04 (German cityStyle complete — com-high, office, ind)
+Shipped the last three of six zone-type recipes for `cityStyle='german'`,
+one worktree/commit/merge per zone type as usual: `mixedGerman()` (com-high
+— Traufhöhe-disciplined tiered tower, render-first with glass as a rare
+top-tier accent, restrained crown set excluding the American recipe's
+mast/beacon spire and glazed lightbox), `officeGerman()` (office — same
+render-first/restrained-crown treatment, low-rise branch never rolls
+glass), `industrialGerman()` (ind — dark clinker-brick walls via a new
+`GERMAN_BRICK_TINTS` array, plus a saw-tooth/Sheddach roof for the
+traditional era instead of one plain gable; kept loading docks, chimney,
+tanks, fencing unchanged as universal warehouse features, not
+stylistically American). **All six zone types now have a dedicated
+`german` recipe — no zone type falls back to American under
+`cityStyle='german'` any more.**
+
+Verification pattern that emerged, worth reusing: the grown demo city
+often has no low-level example of a given zone type left after 9 weeks of
+simulated growth (office and ind had both leveled past 3 in this seed), so
+confirming a level-gated code branch means spawning one directly —
+`world.roads.api.build()` + `world.zones.api.paintRect()` +
+`world.zones.api.lotsFor(type)` + `world.buildings.api.spawn(lot,
+{level})` + `world.buildings.api.fastForward(n)` — on a fresh (`?demo=0`)
+map, via the **interactive Browser pane with `javascript_tool`**, not
+`shot.mjs --eval`. The latter's eval can run before world modules finish
+initialising and silently no-ops; the interactive pane (after a few
+seconds' wait for the world to build) gives real return values back,
+which is what caught that a "stuck camera" was actually a spawn returning
+zero lots, twice. Also: a lot spawned this way sits on un-cleared terrain
+vegetation and can fill the whole frame with grass — call
+`world.terrain.api.clearVegetationRect(...)` around the target before
+screenshotting.
+
+Adopted `npm run build` as an explicit pre-flight step (this repo's
+`AGENTS.md`, written by a companion session mid-work — see below) in
+addition to the `check.mjs` smoke test already in use.
+
+**Concurrent session note:** a companion session was live-editing this
+same shared (non-worktree) checkout for part of this work — visible as
+uncommitted `BACKLOG.md` changes that weren't authored here. Left
+untouched per protocol each time; it turned out to be the QA-review pass
+and the `AGENTS.md`/`PROJECT_TRACKER.md` standup referenced above, both
+committed cleanly on its own. No collision occurred, but if `BACKLOG.md`
+or this file look unexpectedly different at the start of a session,
+check `git log` before assuming it's stale — it may be a sibling session's
+still-uncommitted work.
 
 ### 2026-09-04 (AGENTS.md + PROJECT_TRACKER.md shipped — INFRA-2, INFRA-3)
 Erik asked for PM/quality rigor matching `compass`. Surveyed compass's
