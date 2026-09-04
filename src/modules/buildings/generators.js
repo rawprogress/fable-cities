@@ -1332,9 +1332,71 @@ function shopGerman(b, lot, rng, mass, det) {
   return { height: wallH + rh, floors, residents: 0, jobs, main: { x: 0, z: hz, w: hw, d: hd, h: wallH } };
 }
 
+/**
+ * com-high (German): a mixed-use tower disciplined by the Traufhöhe convention German city planning is
+ * known for — a consistent street-wall cornice height, with the tower recessed and stepped back above
+ * it, rather than the American recipe's tower-straight-off-the-sidewalk profile. Render/masonry-clad
+ * podium and tower (glass is rare, reserved for the very tallest levels, never the default), and a
+ * restrained crown — flat parapet, stepped setback or a chamfered cap — never the mast-and-beacons
+ * skyscraper spire or the illuminated rooftop sign panel the American recipe uses at high levels.
+ */
+function mixedGerman(b, lot, rng, mass, det) {
+  const L = b.level, w = lot.w, d = lot.d, seed = rng();
+  const pw = w - 2.4, pd = d - 2.2, pz = d / 2 - 1.2 - pd / 2;
+  const pf = L <= 2 ? 2 : 3;
+  const groundH = 4.3, floorH = 3.4;
+  const podH = groundH + (pf - 1) * floorH + 0.6;
+  const podMat = rng.pick(['plaster', 'plaster_painted', 'brick_white', 'concrete_wall']);
+  const podTint = podMat === 'concrete_wall' || podMat === 'brick_white' ? WHITE : rng.pick(GERMAN_RENDER_TINTS);
+  const bayW = rng.range(3.0, 4.0);
+  wallBox(mass, podMat, 0, pz, pw, podH, pd, fp(podMat, STYLE.RETAIL, floorH, groundH, bayW, 0.5, 0.65, seed), podTint);
+  const lay = bayLayout(pw, bayW);
+  const nb = lay.nB, bay = lay.bay, frontZ = pz + pd / 2;
+  const corniceCol = podTint.map((c) => Math.min(1, c * 1.08));
+  P(mass, 'box', 'paint', 0, groundH - 0.06, frontZ + 0.10, pw, 0.22, 0.36, { color: corniceCol });
+  for (let i = 0; i < nb; i++) {
+    const x = lay.x0 + (i + 0.5) * bay;
+    if (i % 2 === 1 && rng.chance(0.6)) awning(det, x, groundH - 1.45, frontZ, bay - 0.5, rng.pick(AWNING), rng);
+    if (i % 2 === 0) P(mass, 'panel', 'sign', x, groundH - 0.78, frontZ + 0.08, Math.min(bay - 0.6, 5), Math.min(bay - 0.6, 5) / 5, 1, { variant: rng.int(0, 7) });
+  }
+  // tower — same massing archetypes as the American recipe (structural, not stylistic), but disciplined
+  // to sit further inside the podium footprint, echoing the Traufhöhe street-wall + recessed-tower datum
+  const planRoll = rng();
+  let tw, td;
+  if (planRoll < 0.32) { tw = pw * rng.range(0.72, 0.86); td = pd * rng.range(0.30, 0.42); }
+  else if (planRoll < 0.62) { tw = pw * rng.range(0.40, 0.52); td = pd * rng.range(0.42, 0.56); }
+  else { tw = pw * rng.range(0.52, 0.72); td = pd * rng.range(0.56, 0.78); }
+  if (planRoll < 0.32 && rng.chance(0.45)) { const t = tw; tw = Math.min(pw * 0.84, td); td = Math.min(pd * 0.84, t); }
+  const tx = rng.range(-(pw - tw) / 2 + 0.5, (pw - tw) / 2 - 0.5), tz = pz + rng.range(-(pd - td) / 2 + 0.5, (pd - td) / 2 - 0.5);
+  const maxF = 5 + Math.floor((w * d) / 32);
+  const tf = Math.max(4, Math.min(maxF, [4, 7, 10, 15, 21][L - 1] + rng.int(-1, 2)));
+  const tFloorH = 3.0;
+  const towerH = tf * tFloorH + 0.6;
+  const glass = (L >= 5 && rng.chance(0.4)) || (L === 4 && rng.chance(0.2));
+  const tMat = glass ? 'glass' : rng.pick(['plaster', 'plaster_painted', 'brick_white', 'concrete_wall']);
+  const tTint = glass ? rng.pick(GLASS_TINTS) : tMat === 'brick_white' || tMat === 'concrete_wall' ? WHITE : rng.pick(GERMAN_RENDER_TINTS);
+  const tParams = fp(tMat, glass ? STYLE.CURTAIN : STYLE.APARTMENT, tFloorH, tFloorH, glass ? rng.range(1.5, 2.1) : rng.range(2.4, 3.1), 0.5, 0.6, seed * 0.5);
+  P(mass, 'box', tMat, tx, podH - 0.05, tz, tw, towerH, td, { ...tParams, color: tTint });
+  const top = podH - 0.05 + towerH;
+  // restrained crown only — flat parapet / stepped setback / chamfered cap; never the mast-and-beacons
+  // spire or the glazed lightbox (those read as American skyscraper theatre, not German discipline)
+  const crownKind = [0, 0, 1, 1, 2, 3][Math.floor(rng() * (L >= 4 ? 6 : 4))];
+  const crownTop = crown(mass, det, rng, crownKind, tx, tz, tw, td, top, tMat, tTint,
+    (k) => fp(tMat, glass ? STYLE.CURTAIN : STYLE.APARTMENT, tFloorH, tFloorH, glass ? 1.8 : 2.8, 0.5, 0.6, seed * k));
+  if (crownKind !== 4) bulkhead(mass, det, rng, tx + tw * 0.22, tz - td * 0.18, top, tw * 0.34, td * 0.34, 2.8, [0.44, 0.45, 0.47]);
+  rooftopUnits(mass, det, rng, tx, tz, tw, td, top, rng.int(2, 4), { antennas: rng.int(1, 2), vents: false });
+  // podium roof garden + units
+  rooftopUnits(mass, det, rng, tx > 0 ? -pw / 4 : pw / 4, pz, pw / 2 - 1, pd - 2, podH, rng.int(1, 3), { vents: false });
+  for (let i = 0; i < 4; i++) P(det, 'box', 'hedge', (tx > 0 ? -pw / 2 + 2 : pw / 2 - 2), podH, pz - pd / 2 + 2 + i * ((pd - 4) / 3), 1.6, 0.6, 1.6, { color: rng.pick(HEDGE_TINTS), t: 1 });
+  P(mass, 'plane', 'pave_slabs', 0, 0.045, 0, w - 0.4, 1, d - 0.4, { color: [0.60, 0.60, 0.59] });
+  const jobs = Math.round((pw * pd * pf) / 45 + (tw * td * tf) / 60);
+  const residents = glass ? 0 : Math.round((tw * td * tf) / 110);
+  return { height: Math.max(crownTop, top), floors: pf + tf, residents, jobs, main: { x: tx, z: tz, w: tw, d: td, h: top } };
+}
+
 const GENERATORS = {
   american: { 'res-low': house, 'res-high': apartment, 'com-low': shop, 'com-high': mixed, office, ind: industrial },
-  german: { 'res-low': houseGerman, 'res-high': apartmentGerman, 'com-low': shopGerman },
+  german: { 'res-low': houseGerman, 'res-high': apartmentGerman, 'com-low': shopGerman, 'com-high': mixedGerman },
 };
 
 /**
