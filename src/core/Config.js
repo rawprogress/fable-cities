@@ -5,6 +5,7 @@
  *   ?time=14.5     starting hour of day (0-24)
  *   ?cam=city      camera preset (aerial | city | street | skyline | closeup or a demo-defined preset)
  *   ?quality=high  low | medium | high | ultra
+ *   ?style=german  american | german architectural style for procedural buildings (default american)
  *   ?paused=1      start with simulation paused
  *   ?focus=a,b     only load the listed modules (for isolated development)
  *   ?weather=clear clear | cloudy | rain | fog | snow
@@ -25,6 +26,7 @@ export class Config {
     this.time = float(p.get('time'), 14.0);
     this.cam = p.get('cam') || 'city';
     this.quality = QUALITY[p.get('quality')] ? p.get('quality') : 'high';
+    this.cityStyle = p.get('style') === 'german' ? 'german' : 'american';
     this.paused = p.get('paused') === '1';
     this.focus = p.get('focus') ? p.get('focus').split(',').map((s) => s.trim()).filter(Boolean) : null;
     this.weather = p.get('weather') || 'clear';

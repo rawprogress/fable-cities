@@ -193,7 +193,7 @@ function groundFor(b) {
 
 function applyRecipe(e) {
   const b = e.b;
-  const r = generate(b, e.lot, makeRng(hash2(b.seed | 0, b.level)), { ground: groundFor(b) });
+  const r = generate(b, e.lot, makeRng(hash2(b.seed | 0, b.level)), { ground: groundFor(b) }, ctxRef.world.cityStyle);
   e.recipe = r;
   b.height = Math.round(r.height * 100) / 100;
   b.floors = r.floors;

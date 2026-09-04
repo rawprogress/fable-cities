@@ -68,6 +68,7 @@ async function boot() {
           world.rng = makeRng(choice.seed);
         }
         if (choice.cityName) world.economy.cityName = choice.cityName;
+        if (choice.cityStyle) { config.cityStyle = choice.cityStyle; world.cityStyle = choice.cityStyle; }
         config.demo = choice.mode === 'demo';
         ctx.startChoice = choice;
         events.emit('game:start', choice);

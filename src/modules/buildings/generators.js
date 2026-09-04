@@ -67,6 +67,21 @@ const WHITE = [0.84, 0.80, 0.75];
 const GREY = [0.48, 0.49, 0.50];
 const CONCRETE_RAW = [0.54, 0.53, 0.51];
 
+/** German (cityStyle='german') render — creams, pale ochre, soft blue-grey, off-white. No siding, no red brick. */
+const GERMAN_RENDER_TINTS = [
+  [0.86, 0.83, 0.74], [0.82, 0.78, 0.64], [0.78, 0.74, 0.68], [0.72, 0.74, 0.76],
+  [0.88, 0.85, 0.80], [0.76, 0.70, 0.56], [0.68, 0.70, 0.68], [0.80, 0.72, 0.60],
+];
+/** German roof tints — deep clay red or anthracite/slate, never the American multi-tone shingle browns. */
+const GERMAN_ROOF_TINTS = [
+  [0.52, 0.20, 0.15], [0.46, 0.19, 0.16], [0.40, 0.17, 0.15],
+  [0.26, 0.26, 0.28], [0.20, 0.20, 0.22], [0.33, 0.33, 0.34],
+];
+/** Fensterläden (window shutters) — dark green, navy, barn red, off-white or charcoal painted timber. */
+const SHUTTER_TINTS = [[0.10, 0.22, 0.12], [0.11, 0.16, 0.24], [0.40, 0.12, 0.10], [0.86, 0.85, 0.80], [0.14, 0.14, 0.15]];
+/** Fachwerk (half-timber) frame — dark oak, occasionally near-black. */
+const TIMBER_FRAME = [0.16, 0.12, 0.09];
+
 /** Per-recipe side outputs (chimney stacks / rooftop vents for the effects module), set by generate(). */
 let CUR = { stacks: [], vents: [] };
 /** Terrain sampler in the building's local frame (set per generate() call). */
@@ -957,15 +972,179 @@ function industrial(b, lot, rng, mass, det) {
   return { height: roofTop, floors: 1 + (L >= 3 ? 1 : 0), residents: 0, jobs, main: { x: 0, z: hz, w: hw, d: hd, h: hallH } };
 }
 
-const GENERATORS = { 'res-low': house, 'res-high': apartment, 'com-low': shop, 'com-high': mixed, office, ind: industrial };
+// ---------------------------------------------------------------------------------------------
+// cityStyle='german' recipes. Only res-low has a dedicated recipe so far — every other zone type
+// falls back to the American recipe (see GENERATORS / generate() below).
+
+/** Window shutters (Fensterläden) flanking a subset of window bays on the street-facing wall. */
+function shutters(det, rng, hx, hz, hw, hd, floors, floorH) {
+  const bayW = Math.min(2.0, hw / 3);
+  const L = bayLayout(hw, bayW);
+  const doorBay = Math.floor(L.nB * 0.5);
+  const z = hz + hd / 2 + 0.05;
+  const winW = Math.min(bayW * 0.5, 1.1), winH = 1.5;
+  const shW = winW * 0.6, shT = 0.05;
+  const col = rng.pick(SHUTTER_TINTS);
+  for (let f = 0; f < floors; f++) {
+    const y = f === 0 ? 1.35 : f * floorH + 1.35;
+    for (let i = 0; i < L.nB; i++) {
+      if (f === 0 && i === doorBay) continue;
+      if (rng.chance(0.12)) continue; // a few bays go bare — never a perfect comb
+      const x = hx + L.x0 + (i + 0.5) * L.bay;
+      P(det, 'box', 'paint', x - winW / 2 - shW / 2 - 0.02, y, z, shW, winH, shT, { color: col, t: 1 });
+      P(det, 'box', 'paint', x + winW / 2 + shW / 2 + 0.02, y, z, shW, winH, shT, { color: col, t: 1 });
+    }
+  }
+}
+
+/** Fachwerk (half-timber) frame overlaid on the render, street-facing wall only. */
+function halfTimberFront(mass, hx, hz, hw, hd, wallH, floors, floorH) {
+  const z = hz + hd / 2 + 0.035, t = 0.09, half = hw / 2;
+  P(mass, 'box', 'paint', hx - half + t / 2, wallH / 2, z, t, wallH, t, { color: TIMBER_FRAME });
+  P(mass, 'box', 'paint', hx + half - t / 2, wallH / 2, z, t, wallH, t, { color: TIMBER_FRAME });
+  for (let f = 1; f < floors; f++) P(mass, 'box', 'paint', hx, f * floorH, z, hw, t, t, { color: TIMBER_FRAME });
+  const nMid = Math.max(1, Math.round(hw / 2.6) - 1);
+  for (let i = 1; i <= nMid; i++) P(mass, 'box', 'paint', hx - half + (i / (nMid + 1)) * hw, wallH / 2, z, t, wallH, t, { color: TIMBER_FRAME });
+  const braceLen = Math.min(2.2, hw * 0.22);
+  for (const side of [-1, 1]) {
+    P(mass, 'box', 'paint', hx + side * (half - braceLen / 2 - 0.15), floorH * 0.5, z, braceLen, t, t, { rz: side * 0.6, color: TIMBER_FRAME });
+  }
+}
+
+/**
+ * res-low (German): Central-European render-and-tile house. Steep saddle roof (Satteldach), shuttered
+ * windows, occasional Fachwerk gable accent. No attached double garage, no American porch or picket
+ * fence — a detached single-car garage on a minority of lots, a small flat canopy over the door, and a
+ * hedge/wall boundary instead of a lawn-facing picket fence.
+ */
+function houseGerman(b, lot, rng, mass, det) {
+  const L = b.level, w = lot.w, d = lot.d, seed = rng();
+  const floors = L <= 1 ? 1 : L === 2 ? rng.int(1, 2) : L >= 5 ? rng.int(2, 3) : 2;
+  const floorH = 2.85;
+  const wallH = floors * floorH + 0.3;
+  // narrower, more built-up plots than the American recipe — a garage is rare and always detached
+  const hasGarage = w >= 11 && rng.chance(L >= 2 ? 0.4 : 0.22);
+  const gw = hasGarage ? 3.1 : 0;
+  const aw = w - 2.2;
+  let hw = Math.min(Math.max(6.4, w * rng.range(0.5, 0.68)), 13, aw - (hasGarage ? gw + 1 : 0));
+  if (L <= 1) hw = Math.min(hw, 9);
+  const sb = Math.min(Math.max(2.6, d * rng.range(0.14, 0.22)), 5.5);
+  const hd = Math.min(Math.max(7.5, d - sb - Math.max(3.5, d * 0.26)), 12.5);
+  const hx = rng.range(-1, 1) * Math.max(0, (aw - hw - (hasGarage ? gw + 1 : 0)) / 4);
+  const hz = d / 2 - sb - hd / 2;
+  const mat = rng.pick(['plaster_painted', 'plaster_rough', 'plaster']);
+  const tint = rng.pick(GERMAN_RENDER_TINTS);
+  const bayW = rng.range(1.7, 2.15); // narrower bays than the American recipe's picture windows
+  const params = fp(mat, STYLE.HOUSE, floorH, floorH, bayW, 0.36, 0.66, seed);
+  wallBox(mass, mat, hx, hz, hw, wallH, hd, params, tint);
+
+  // ---- steep saddle roof: gable almost always, hip only occasionally (Walmdach) ----
+  const ridgeAlongX = hw >= hd;
+  const ov = rng.range(0.30, 0.42); // shallower eave overhang than the American recipe
+  const span = (ridgeAlongX ? hd : hw) + 2 * ov;
+  const pitch = rng.range(0.85, 1.15); // ~40-49°, steep Central European pitch
+  const rh = span / 2 * Math.tan(pitch);
+  const roofMat = rng.pick(['tiles_a', 'tiles_b']);
+  const fasciaCol = rng.pick(FASCIA_TINTS);
+  const gutterCol = fasciaCol.map((c) => c * 0.80);
+  const roofColor = rng.pick(GERMAN_ROOF_TINTS);
+  const hip = rng.chance(0.18);
+  const rw = hw + 2 * ov, rd = hd + 2 * ov;
+  const ratio = Math.min(rw, rd) / Math.max(rw, rd);
+  const roofGeo = hip ? (ratio > 0.85 ? 'hip50' : ratio > 0.62 ? 'hip35' : 'hip25') : 'gable';
+  if (ridgeAlongX) P(mass, roofGeo, roofMat, hx, wallH, hz, rw, rh, rd, { color: roofColor });
+  else P(mass, roofGeo, roofMat, hx, wallH, hz, rd, rh, rw, { color: roofColor, ry: Math.PI / 2 });
+  P(mass, 'box', 'paint', hx, wallH - 0.20, hz, rw, 0.16, rd, { color: fasciaCol });
+  if (ridgeAlongX) {
+    P(mass, 'box', 'paint', hx, wallH - 0.32, hz + rd / 2 - 0.05, rw + 0.05, 0.11, 0.12, { color: gutterCol });
+    P(det, 'box', 'paint', hx, wallH - 0.32, hz - rd / 2 + 0.05, rw + 0.05, 0.11, 0.12, { color: gutterCol, t: 1 });
+  } else {
+    P(mass, 'box', 'paint', hx + rw / 2 - 0.05, wallH - 0.32, hz, 0.12, 0.11, rd + 0.05, { color: gutterCol });
+    P(det, 'box', 'paint', hx - rw / 2 + 0.05, wallH - 0.32, hz, 0.12, 0.11, rd + 0.05, { color: gutterCol, t: 1 });
+  }
+  const ridgeMat = RIDGE_MAT[roofMat] || 'tiles_ridge';
+  {
+    const shrink = hip ? (roofGeo === 'hip50' ? 0.34 : roofGeo === 'hip35' ? 0.52 : 0.68) : 1;
+    if (ridgeAlongX) P(mass, 'box', ridgeMat, hx, wallH + rh - 0.05, hz, rw * shrink, 0.15, 0.32, { color: roofColor });
+    else P(mass, 'box', ridgeMat, hx, wallH + rh - 0.05, hz, 0.32, 0.15, rd * shrink, { color: roofColor });
+  }
+
+  // ---- occasional Fachwerk accent on lower-level houses, shutters on every house ----
+  if (L <= 2 && rng.chance(0.3)) halfTimberFront(mass, hx, hz, hw, hd, wallH, floors, floorH);
+  shutters(det, rng, hx, hz, hw, hd, floors, floorH);
+
+  // ---- front door (aligned with the shader's door bay) — no American columned porch ----
+  const dx0 = doorCentre(hw, bayW);
+  const doorX = hx + dx0, doorZ = hz + hd / 2;
+  const doorCol = rng.pick(DOOR_TINTS);
+  P(mass, 'box', 'paint', doorX, 0.00, doorZ + 0.02, 1.06, 2.18, 0.07, { color: fasciaCol });
+  P(mass, 'box', 'paint', doorX, 0.03, doorZ + 0.05, 0.86, 2.02, 0.06, { color: doorCol });
+  P(mass, 'box', 'pave_concrete', doorX, 0, doorZ + 0.1, 1.5, 0.14, 0.7, { color: [0.58, 0.57, 0.55] });
+  if (rng.chance(0.55)) { // small flat entry canopy — no columns, no wraparound porch
+    P(mass, 'box', 'paint', doorX, 2.30, doorZ + 0.55, 1.5, 0.10, 1.0, { color: fasciaCol });
+    P(det, 'cylLow', 'metal_dark', doorX - 0.55, 0, doorZ + 1.0, 0.05, 2.3, 0.05, { t: 1 });
+    P(det, 'cylLow', 'metal_dark', doorX + 0.55, 0, doorZ + 1.0, 0.05, 2.3, 0.05, { t: 1 });
+  }
+  P(det, 'box', 'lamp', doorX + 0.65, 2.0, doorZ + 0.08, 0.14, 0.22, 0.12, { color: [1, 0.88, 0.66] });
+  const pathLen = Math.max(1.0, d / 2 - doorZ);
+  P(mass, 'plane', 'pave_slabs', doorX, 0.05, doorZ + pathLen / 2, 1.1, 1, pathLen, { color: [0.62, 0.62, 0.60] });
+
+  // ---- chimney — rendered like the wall, slimmer than the American brick stack ----
+  if (rng.chance(0.7)) {
+    const cx = hx + (ridgeAlongX ? hw * rng.range(-0.3, 0.3) : 0), cz = hz + (ridgeAlongX ? 0 : hd * rng.range(-0.3, 0.3));
+    const off = ridgeAlongX ? Math.abs(cz - hz) : Math.abs(cx - hx);
+    const base = wallH + rh * (1 - off / (span / 2)) - 0.6;
+    P(mass, 'box', mat, cx, base, cz, 0.55, wallH + rh + 0.7 - base, 0.55, { ...plain(mat), color: tint.map((c) => c * 0.85) });
+    P(mass, 'box', 'metal_dark', cx, wallH + rh + 0.7, cz, 0.64, 0.08, 0.64, { color: [0.30, 0.30, 0.32] });
+  }
+
+  // ---- detached garage (rare, small, never attached to the house frontage) ----
+  if (hasGarage) {
+    const gx = hx + hw / 2 + gw / 2 + 0.9, gd = 5.6, gz = hz + hd / 2 - gd / 2;
+    wallBox(mass, mat, gx, gz, gw, 2.6, gd, plain(mat), tint.map((c) => c * 0.94));
+    const gov = 0.25, grw = gw + 2 * gov, grd = gd + 2 * gov;
+    P(mass, 'box', 'paint', gx, 2.6 - 0.16, gz, grw, 0.14, grd, { color: fasciaCol });
+    P(mass, 'gable', roofMat, gx, 2.6, gz, grw, grd / 2 * Math.tan(pitch * 0.5), grd, { color: roofColor });
+    P(mass, 'box', 'paint', gx, 0.04, gz + gd / 2 + 0.02, gw - 0.45, 2.1, 0.07, { color: [0.42, 0.42, 0.40] });
+    const drvLen = d / 2 - (gz + gd / 2);
+    P(mass, 'plane', 'pave_slabs', gx, 0.04, gz + gd / 2 + drvLen / 2, gw + 0.3, 1, drvLen + 0.3, { color: [0.58, 0.58, 0.57] });
+  }
+
+  // ---- Vorgarten: front garden bed, hedge/wall boundary, rarely open, never picket ----
+  const bedZ = doorZ + 0.7;
+  P(mass, 'plane', 'garden', hx - hw / 2 + 1.0, 0.045, bedZ, Math.max(1.6, hw * 0.4), 1, 1.2, { color: [0.48, 0.42, 0.34] });
+  shrubs(det, rng, hx - hw / 2 + 1.0, bedZ, rng.int(2, 4), Math.max(0.7, hw * 0.18));
+  if (rng.chance(0.5)) shrubs(det, rng, rng.range(-w / 2 + 1.8, w / 2 - 1.8), -d / 2 + rng.range(1.6, 3.2), rng.int(1, 3), 1.2);
+  const kindRoll = rng();
+  let kind, fCol, fh;
+  if (kindRoll < 0.30) { kind = 'none'; fCol = GREY; fh = 0; }
+  else if (kindRoll < 0.70) { kind = 'hedge'; fCol = rng.pick(HEDGE_TINTS); fh = rng.range(0.8, 1.3); }
+  else { kind = 'wall'; fCol = rng.pick([[0.60, 0.58, 0.54], [0.52, 0.49, 0.45]]); fh = rng.range(0.55, 0.85); }
+  if (kind !== 'none') {
+    const hwid = w / 2 - 0.4, hdep = d / 2 - 0.4;
+    const frontStop = Math.min(hdep - 0.2, hz + hd / 2 - 0.5);
+    fenceRun(det, kind, -hwid, -hdep, hwid, -hdep, fh, fCol);
+    fenceRun(det, kind, -hwid, -hdep, -hwid, frontStop, fh, fCol);
+    fenceRun(det, kind, hwid, -hdep, hwid, frontStop, fh, fCol);
+  }
+
+  const hh = 2 + Math.floor(rng.range(0, 3)) + (L >= 4 ? 1 : 0);
+  return { height: wallH + rh, floors, residents: hh, jobs: 0, main: { x: hx, z: hz, w: hw, d: hd, h: wallH } };
+}
+
+const GENERATORS = {
+  american: { 'res-low': house, 'res-high': apartment, 'com-low': shop, 'com-high': mixed, office, ind: industrial },
+  german: { 'res-low': houseGerman },
+};
 
 /**
  * Build the recipe for a building record on its lot.
  * @param {object} env  { ground(lx, lz) → terrain height relative to the building origin }
  * @returns {{ mass: object[], detail: object[], height:number, floors:number, residents:number, jobs:number, main:object }}
  */
-export function generate(b, lot, rng, env) {
-  const gen = GENERATORS[b.type] || GENERATORS['res-low'];
+export function generate(b, lot, rng, env, style = 'american') {
+  const table = GENERATORS[style] || GENERATORS.american;
+  const gen = table[b.type] || GENERATORS.american[b.type] || GENERATORS.american['res-low'];
   const mass = [], detail = [];
   CUR = { stacks: [], vents: [] };
   GROUND = env && typeof env.ground === 'function' ? env.ground : () => 0;

@@ -126,14 +126,20 @@ The game boots into one of two worlds, chosen by the player before anything is g
 player's seed has to reach the terrain generator. Its `init()` is therefore a no-op. Contract:
 
 ```js
-showStartScreen(ctx) -> Promise<{ mode:'new'|'demo', seed:number, cityName:string, quality?:string }>
+showStartScreen(ctx) -> Promise<{ mode:'new'|'demo', seed:number, cityName:string, quality?:string, cityStyle?:string }>
 setProgress(fraction, text)   // optional, mirrors the core loading bar while modules initialise
 hide()
 ```
 
 Core applies the result before initialising modules: it sets `config.seed`, `world.seed`, a fresh
-`world.rng`, `world.economy.cityName` and `config.demo`, then emits `game:start` with the choice.
-`ctx.startChoice` holds it for anyone who needs it later.
+`world.rng`, `world.economy.cityName`, `config.cityStyle` / `world.cityStyle` and `config.demo`, then
+emits `game:start` with the choice. `ctx.startChoice` holds it for anyone who needs it later.
+
+`world.cityStyle` (`'american'` default, or `'german'`; URL `?style=`) is read once per building by the
+buildings module's `generate()` and selects which recipe table in `GENERATORS` a zone type dispatches
+to (`src/modules/buildings/generators.js`). Only `res-low` has a dedicated `german` recipe so far — every
+other zone type falls back to the American recipe regardless of `cityStyle`. A module adding a new
+per-style recipe adds it to that same table; it does not need new World/Config plumbing.
 
 **The screen is skipped whenever the URL pins the world** — any of `?demo=`, `?showcase=` or `?headless=`
 present — so every screenshot, showcase and check URL in §7 keeps working unchanged. `?menu=1` forces it on,
