@@ -137,10 +137,13 @@ emits `game:start` with the choice. `ctx.startChoice` holds it for anyone who ne
 
 `world.cityStyle` (`'american'` default, or `'german'`; URL `?style=`) is read once per building by the
 buildings module's `generate()` and selects which recipe table in `GENERATORS` a zone type dispatches
-to (`src/modules/buildings/generators.js`). Only `res-low` and `res-high` have a dedicated `german`
-recipe so far — `com-low`, `com-high`, `office` and `ind` fall back to the American recipe regardless of
+to (`src/modules/buildings/generators.js`). `res-low`, `res-high` and `com-low` have a dedicated
+`german` recipe so far — `com-high`, `office` and `ind` fall back to the American recipe regardless of
 `cityStyle`. A module adding a new per-style recipe adds it to that same table; it does not need new
 World/Config plumbing.
+
+Two follow-on `cityStyle` ideas are tracked in `BACKLOG.md` rather than duplicated here: historic/
+landmark buildings for the German style (`UX-1`) and a `cityStyle`-aware vehicle mix (`UX-2`).
 
 **The screen is skipped whenever the URL pins the world** — any of `?demo=`, `?showcase=` or `?headless=`
 present — so every screenshot, showcase and check URL in §7 keeps working unchanged. `?menu=1` forces it on,
