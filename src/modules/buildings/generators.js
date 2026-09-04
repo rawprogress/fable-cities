@@ -977,7 +977,7 @@ function industrial(b, lot, rng, mass, det) {
 // falls back to the American recipe (see GENERATORS / generate() below).
 
 /** Window shutters (Fensterläden) flanking a subset of window bays on the street-facing wall. */
-function shutters(det, rng, hx, hz, hw, hd, floors, floorH) {
+function shutters(det, rng, hx, hz, hw, hd, floors, floorH, groundH = floorH) {
   const bayW = Math.min(2.0, hw / 3);
   const L = bayLayout(hw, bayW);
   const doorBay = Math.floor(L.nB * 0.5);
@@ -986,7 +986,7 @@ function shutters(det, rng, hx, hz, hw, hd, floors, floorH) {
   const shW = winW * 0.6, shT = 0.05;
   const col = rng.pick(SHUTTER_TINTS);
   for (let f = 0; f < floors; f++) {
-    const y = f === 0 ? 1.35 : f * floorH + 1.35;
+    const y = f === 0 ? groundH * 0.46 : groundH + (f - 1) * floorH + floorH * 0.46;
     for (let i = 0; i < L.nB; i++) {
       if (f === 0 && i === doorBay) continue;
       if (rng.chance(0.12)) continue; // a few bays go bare — never a perfect comb
@@ -1132,9 +1132,125 @@ function houseGerman(b, lot, rng, mass, det) {
   return { height: wallH + rh, floors, residents: hh, jobs: 0, main: { x: hx, z: hz, w: hw, d: hd, h: wallH } };
 }
 
+/**
+ * res-high (German): Altbau/Mehrfamilienhaus block. Render-dominated facade (no glass curtain wall),
+ * narrower punctuated windows with shutters on the lower levels, a cornice band under the roofline, and
+ * — the defining silhouette difference from the American recipe — a pitched hip roof with dormers on
+ * levels 1-3 instead of a flat roof; levels 4-5 (taller, modern Plattenbau-style blocks) keep a flat roof
+ * with a set-back penthouse, same family as the American recipe's tall levels. Balconies are sparse,
+ * shallow steel-rail Juliet balconies, never the glass-parapet slabs of the American recipe.
+ */
+function apartmentGerman(b, lot, rng, mass, det) {
+  const L = b.level, w = lot.w, d = lot.d, seed = rng();
+  const sm = rng.range(1.2, 2.0), fm = rng.range(2.2, 3.4), bm = rng.range(2.0, 3.4);
+  const hw = Math.min(w - 2 * sm, 38), hd = Math.min(d - fm - bm, 22);
+  const hz = d / 2 - fm - hd / 2;
+  const maxF = 3 + Math.floor((w * d) / 70);
+  const floors = Math.max(3, Math.min(maxF, [3, 5, 7, 10, 15][L - 1] + rng.int(-1, 2)));
+  const floorH = 2.95;
+  const retail = L >= 3 && lot.avenue && rng.chance(0.6);
+  const groundH = retail ? 3.9 : 3.3;
+  const pitchedRoof = L <= 3; // Altbau silhouette below the Plattenbau-scale towers
+  const wallH = groundH + (floors - 1) * floorH + 0.5;
+  const matsByLevel = [
+    ['plaster_painted', 'plaster_rough', 'plaster'],
+    ['plaster_painted', 'plaster', 'plaster_rough', 'brick_red'],
+    ['plaster', 'plaster_painted', 'brick_white'],
+    ['plaster', 'concrete_wall', 'plaster_painted'],
+    ['concrete_wall', 'plaster', 'plaster_painted'],
+  ];
+  const mat = rng.pick(matsByLevel[L - 1]);
+  const tint = mat.startsWith('brick') ? WHITE : rng.pick(GERMAN_RENDER_TINTS);
+  const style = retail ? STYLE.RETAIL : STYLE.APARTMENT;
+  const bayW = rng.range(2.3, 3.1); // narrower, more punctuated than the American recipe's 3.0-4.2
+  const params = fp(mat, style, floorH, groundH, bayW, rng.range(0.38, 0.48), 0.58, seed);
+  wallBox(mass, mat, 0, hz, hw, wallH, hd, params, tint);
+
+  // shutters on Altbau-scale levels only — never on the taller modern towers
+  if (L <= 2) shutters(det, rng, 0, hz, hw, hd, floors, floorH, groundH);
+
+  // cornice (Sims) under the roofline — breaks the "slab with a hat" silhouette
+  const corniceCol = tint.map((c) => Math.min(1, c * 1.08));
+  P(mass, 'box', 'paint', 0, wallH - 0.18, hz, hw + 0.3, 0.24, hd + 0.3, { color: corniceCol });
+
+  // protruding stair-core wing — rendered, narrower bias than the American recipe's glass-option wing
+  if (L >= 2 && rng.chance(0.6)) {
+    const ww = hw * rng.range(0.22, 0.36), wx = rng.range(-hw / 2 + ww / 2 + 1, hw / 2 - ww / 2 - 1);
+    const wingTint = tint.map((c) => c * 0.88);
+    const wingParams = fp(mat, STYLE.APARTMENT, floorH, groundH, bayW, 0.42, 0.58, seed * 0.7);
+    wallBox(mass, mat, wx, hz + 0.7, ww, wallH + (pitchedRoof ? 0 : 0.4), hd + 0.1, wingParams, wingTint);
+  }
+
+  const top = wallH;
+  let rh = 0;
+  if (pitchedRoof) {
+    const ov = rng.range(0.35, 0.55);
+    const pitch = rng.range(0.6, 0.85);
+    const ridgeAlongX = hw >= hd;
+    const rw = hw + 2 * ov, rd = hd + 2 * ov;
+    const span = (ridgeAlongX ? hd : hw) + 2 * ov;
+    rh = span / 2 * Math.tan(pitch);
+    const roofMat = rng.pick(['tiles_a', 'tiles_b']);
+    const roofColor = rng.pick(GERMAN_ROOF_TINTS);
+    const ratio = Math.min(rw, rd) / Math.max(rw, rd);
+    const roofGeo = ratio > 0.85 ? 'hip50' : ratio > 0.62 ? 'hip35' : 'hip25';
+    if (ridgeAlongX) P(mass, roofGeo, roofMat, 0, top, hz, rw, rh, rd, { color: roofColor });
+    else P(mass, roofGeo, roofMat, 0, top, hz, rd, rh, rw, { color: roofColor, ry: Math.PI / 2 });
+    // dormers along the street-facing slope — converted Dachgeschoss apartments
+    const nD = rng.int(2, 4);
+    for (let i = 0; i < nD; i++) {
+      const t = (i + 0.5) / nD - 0.5;
+      const dx = t * hw * 0.7, dz = hz + hd * 0.19, dy = top + rh * 0.42;
+      P(mass, 'box', mat, dx, dy - 0.75, dz, 1.6, 1.4, 1.3, fp(mat, STYLE.HOUSE, floorH, floorH, 1.6, 0.5, 0.6, seed * (2 + i)), tint);
+      P(mass, 'gable', roofMat, dx, dy + 0.65, dz, 1.9, 0.55, 1.7, { color: roofColor, ry: Math.PI / 2 });
+    }
+    rooftopUnits(mass, det, rng, 0, hz, hw * 0.4, hd * 0.4, top + rh * 0.3, rng.int(0, 2), { antennas: rng.int(0, 2), tank: false, vents: false });
+  } else {
+    if (L >= 4) wallBox(mass, mat, rng.range(-hw * 0.1, hw * 0.1), hz, hw * 0.5, 3.0, hd * 0.55, fp(mat, STYLE.APARTMENT, 3.0, 3.0, bayW, 0.55, 0.58, seed * 1.3), tint, 0);
+    bulkhead(mass, det, rng, hw * 0.3, hz - hd * 0.2, top, 3.0, 2.8, 2.8);
+    rooftopUnits(mass, det, rng, 0, hz, hw, hd, top, rng.int(1, 2) + (L >= 4 ? 1 : 0), { antennas: rng.int(1, 2), tank: rng.chance(0.5), solar: L >= 4 ? rng.int(3, 8) : 0, vents: false });
+  }
+
+  // balconies: shallow steel-rail Juliet balconies, sparse — never the glass-parapet slabs of the
+  // American recipe
+  const nb = Math.max(1, Math.floor((hw - 1.1) / bayW));
+  const bay = (hw - 1.1) / nb;
+  const balW = Math.min(bay * 0.6, 2.6);
+  const balCol = rng.pick([[0.86, 0.85, 0.80], [0.30, 0.30, 0.32], [0.20, 0.35, 0.22]]);
+  const slabCol = [tint[0] * 0.72 + 0.06, tint[1] * 0.72 + 0.06, tint[2] * 0.70 + 0.055];
+  for (let f = 1; f < floors; f++) {
+    const y = groundH + (f - 1) * floorH;
+    for (let i = 0; i < nb; i++) {
+      if (rng.chance(0.35)) continue; // sparser coverage than the American recipe
+      const x = -hw / 2 + 0.55 + (i + 0.5) * bay;
+      const dep = 1.0, wj = balW * rng.range(0.86, 1.0), z = hz + hd / 2 + dep / 2;
+      P(det, 'box', 'paint', x, y - 0.02, z, wj, 0.14, dep, { color: slabCol, t: 1 });
+      P(det, 'box', 'steel', x, y + 0.16, z + dep / 2 - 0.05, wj, 0.85, 0.05, { color: balCol, t: 1 });
+      P(det, 'box', 'steel', x - wj / 2 + 0.03, y + 0.16, z, 0.05, 0.85, dep * 0.9, { color: balCol, t: 1 });
+      P(det, 'box', 'steel', x + wj / 2 - 0.03, y + 0.16, z, 0.05, 0.85, dep * 0.9, { color: balCol, t: 1 });
+    }
+  }
+
+  // ---- ground floor: modest rendered portal, no glass lobby wall or canopy-on-poles ----
+  P(mass, 'box', 'pave_concrete', 0, 0, hz, hw + 0.2, 0.7, hd + 0.2, { color: [0.42, 0.41, 0.39] });
+  const doorCol = rng.pick(DOOR_TINTS);
+  P(mass, 'box', 'paint', 0, 0.02, hz + hd / 2 + 0.02, 1.8, groundH - 0.6, 0.1, { color: corniceCol });
+  P(mass, 'box', 'paint', 0, 0.05, hz + hd / 2 + 0.08, 1.3, groundH - 1.0, 0.08, { color: doorCol });
+  P(det, 'box', 'lamp', 0.9, groundH - 1.3, hz + hd / 2 + 0.14, 0.2, 0.3, 0.14, { color: [1, 0.88, 0.66], t: 1 });
+  if (L >= 3) P(mass, 'plane', 'pave_concrete', 0, 0.040, 0, w - 0.5, 1, d - 0.5, { color: [0.47, 0.47, 0.46] });
+  P(mass, 'plane', 'pave_slabs', 0, 0.045, d / 2 - fm / 2 - 0.2, w - 0.6, 1, fm + 0.4, { color: [0.62, 0.62, 0.61] });
+  shrubs(det, rng, -w / 2 + sm * 0.6, hz, 2, hd * 0.25);
+  shrubs(det, rng, w / 2 - sm * 0.6, hz, 2, hd * 0.25);
+
+  const units = Math.max(2, Math.round((hw * hd) / 100)) * floors;
+  const residents = Math.round(units * rng.range(1.8, 2.4));
+  const jobs = retail ? Math.round(hw * 0.7) : 0;
+  return { height: top + rh, floors, residents, jobs, main: { x: 0, z: hz, w: hw, d: hd, h: wallH } };
+}
+
 const GENERATORS = {
   american: { 'res-low': house, 'res-high': apartment, 'com-low': shop, 'com-high': mixed, office, ind: industrial },
-  german: { 'res-low': houseGerman },
+  german: { 'res-low': houseGerman, 'res-high': apartmentGerman },
 };
 
 /**
