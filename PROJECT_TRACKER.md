@@ -22,19 +22,26 @@ back to American for both styles.
 
 A second, independent `cityEra` mechanism (`modern` default, or `historic`;
 `FUNC-2`, `ARCHITECTURE.md` §5b) is now also live, crossed with `cityStyle`
-via a flat `'<cityStyle>-historic'` dispatch key for buildings/traffic. Only
-`chinese`+`historic` has dedicated building/vehicle content so far, but it's
-now complete for every zone type the modern `chinese` style itself covers: a
-~1900s treaty-port colonial look — `res-low`/`res-high` (shikumen row house /
-veranda apartment block) plus `com-low`/`com-high` (arcaded shopfront row /
-larger corniced commercial block) — and a rickshaw/early-automobile vehicle
-mix. `office`/`ind` remain un-added for `chinese`+`historic` (same as modern
-`chinese`, which also has no dedicated recipe for those two — both fall back
-to American). Roads dispatch on `cityEra` alone (not `'<style>-historic'` —
-a cobblestone street is correct under any style) and are done for every
-style: `historic` roads render as cobblestone with no painted lane markings.
-Still open: the other five `(style, era)` building/traffic pairs, and any
-zoning/services historic pass — see `BACKLOG.md` `FUNC-2`.
+via a flat `'<cityStyle>-historic'` dispatch key for buildings/traffic. All
+three styles now have complete `res-low`/`res-high`/`com-low`/`com-high`
+historic building sets: `chinese`+`historic` (~1900s treaty-port colonial —
+shikumen row house/veranda apartment/arcaded shopfront/corniced commercial
+block, rickshaw/early-automobile vehicle mix), `german`+`historic` (13th-15th
+c. jettied Fachwerk houses/guild hall/market arcade, horse-drawn
+`wagon`/`cart` traffic — no motor vehicles at all), `american`+`historic`
+(~19th c. frontier clapboard house/false-front Main Street storefronts, same
+horse-drawn traffic mode). `office`/`ind` remain un-added for every historic
+pair (same as their modern styles — both fall back to American). Roads
+dispatch on `cityEra` alone (a cobblestone street is correct under any
+style) and are done for every style: `historic` roads render as cobblestone
+with no painted lane markings. Services/economy are also era-aware for the
+two genuinely pre-industrial pairs (`german`/`american`+`historic`, NOT
+`chinese`+`historic` — a plausible ~1900s treaty port): every service type
+renames and re-costs to a period-appropriate variant (e.g. `power`→"Communal
+Mill") at a fraction of the modern upkeep, so a historic city isn't billed
+for infrastructure it couldn't have had. `FUNC-2` is fully shipped; the one
+remaining open question is whether `res-high` itself should be capped lower
+for a historic era, left as optional future polish, not a scoped task.
 
 ## Stack
 
@@ -62,17 +69,18 @@ must not error; warnings are fine, not yet a hard gate) + `npm run test:unit`
 
 ## Open backlog (summary)
 
-8 open items, 2 in progress (`FUNC-2`, `INFRA-1`). Full detail and IDs in
-`BACKLOG.md` — this summary was last refreshed 2026-09-05 after adding
-`BUG-8` (see the entry below). Re-check the actual counts before trusting
-this paragraph if it's been a while.
+9 items not yet shipped, 1 in progress (`INFRA-1`) — `FUNC-2` closed out
+(pre-industrial services/economy reinterpretation, its last remaining
+piece) and `BUG-8` (this session's investigated-but-unreproduced hang
+report) both landed 2026-09-05, in two concurrent sessions merged together
+here. Full detail and IDs in `BACKLOG.md`. Re-check the actual counts
+before trusting this paragraph if it's been a while.
 
-- 🎯 Functionality: `FUNC-2` (historic-era toggle — mechanism, all three
-  styles' res-low/res-high, chinese-historic com-low/com-high, and a
-  style-independent historic road surface shipped; german/american-historic
-  com-low/com-high plus zone-taxonomy/services-economy reinterpretation
-  remain, in progress), `FUNC-4` (no bankruptcy consequence). `FUNC-1`
-  (Chinese style) and `FUNC-3` (save/load) shipped 2026-09-05.
+- 🎯 Functionality: `FUNC-4` (no bankruptcy consequence) is the only open
+  item — `FUNC-1` (Chinese style), `FUNC-2` (historic-era toggle — full
+  6-variant mechanism, all three styles' complete building sets, historic
+  roads, and pre-industrial services/economy reinterpretation), and
+  `FUNC-3` (save/load) all shipped 2026-09-05.
 - 🎨 UI/UX: none open — `UX-1` (German landmarks), `UX-2` (German vehicle
   mix), `UX-3` (modal focus trap) all shipped 2026-09-05.
 - 🧪 Testing: none open — `TEST-1` (unit tests), `TEST-2` (e2e tier), and
@@ -166,6 +174,59 @@ assuming a new regression; consider whether `tools/check.mjs`'s uniform
 150000ms timeout should be per-target given this style/era pair is already
 the slowest of the six at baseline.
 
+**Post-investigation note:** merging this branch with local `main` picked up
+the concurrent session below, which closed `FUNC-2`'s services/economy gap —
+the money side of the same target this entry flagged. Re-checked after
+merging: population is unchanged (~2164, still short of the `15300` floor —
+that fix targeted upkeep/revenue, not occupancy/capacity), so the "extra
+catch-up rounds" finding above still holds as written. Ran the full gate
+again post-merge (`lint`/`test:unit`/`build`/`test:e2e`, all 6 targets) —
+clean, population/timing figures above re-confirmed live.
+
+### 2026-09-05 (FUNC-2 closed out: pre-industrial services/economy reinterpretation)
+Asked to finish `FUNC-2`'s last remaining scoped piece: modern city services
+(power, pollution, etc.) don't translate to a pre-industrial setting, and a
+prior session had already found the concrete symptom — `american-historic`'s
+demo economy running catastrophically negative purely because it pays full
+modern-infrastructure upkeep against a much smaller period tax base. (This
+task's agent also stalled once, very late — right at the finalize/verify
+step, after the actual code was already written, tested, and passing; picked
+the in-worktree diff up directly rather than re-running a third time.)
+
+Chose the "adjust the economic baseline" approach (of the three options
+sketched in the brief) implemented via a full period re-labeling, not just a
+bare coverage-penalty exemption: `src/modules/simulation/services.js` gained
+`PRE_INDUSTRIAL_STYLES = ['german', 'american']` — deliberately excluding
+`chinese-historic` (~1900s treaty port, plausibly had early infrastructure,
+matching this item's established narrow-scoping precedent) — and
+`HISTORIC_SERVICE_OVERRIDES`, a period-appropriate rename + much lower
+cost/upkeep/capacity/radius/workers for every service id (`power`→"Communal
+Mill", `water`→"Town Well", `sewage`→"Nightsoil Yard", `garbage`→"Refuse
+Midden", `police`→"Night Watch Post", `fire`→"Bucket Brigade House",
+`health`→"Apothecary", `education`→"Town School"). Same coverage-falloff
+math, same footprint — a full visual re-skin of the placed buildings
+themselves was explicitly left out of scope. A new `effectiveDef(id)` method
+resolves the reinterpretation once; `canPlace()`/`place()`, the sim HUD's
+build-list labels, and the info-view legend all read through it instead of
+`SERVICE_TYPES[id]` directly, and `stats()` now sums each building's own
+recorded upkeep rather than re-deriving it from the base table.
+
+Added `tests/unit/services.test.js` (14 cases) that directly proves the fix
+addresses the actual symptom, not just a plausible-looking code change:
+summed `DemoCity.js`'s fixed civic-block layout's total upkeep under both
+eras and asserted the historic total is under 20% of the modern baseline for
+both `german`+historic and `american`+historic, while asserting
+`chinese`+historic's total is byte-identical (correctly unaffected). Merged
+cleanly with the concurrently-landed `german`/`american`-historic
+`com-low`/`com-high` building work (another session's task, no file overlap)
+— full gate after merging: `build`/`lint` (0 new errors)/`test:unit`
+(100/100) all clean.
+
+This was `FUNC-2`'s last originally-scoped open item — moved the whole item
+to `[x]` shipped in `BACKLOG.md`. One optional, explicitly-undecided design
+question remains noted for later (should `res-high` be capped lower for a
+historic era?), but it's future polish, not something blocking closure.
+
 ### 2026-09-05 (Resumed and merged past the long-blocked INFRA-1/INFRA-10 conflict)
 Picked this back up per the "PAUSED — mid-merge" entries below. The other
 session's `INFRA-10` naming work stayed uncommitted through several more
@@ -219,6 +280,51 @@ forward.
 still entirely Erik's to make — nothing in this reconciliation resolved it,
 it only made sure the backlog tells the truth about both threads instead of
 silently picking one.
+
+### 2026-09-05 (FUNC-2: german-historic/american-historic com-low/com-high)
+Asked to finish `FUNC-2`'s remaining building-recipe gap: `com-low`/`com-high`
+for `german-historic` and `american-historic`, rounding both pairs out to
+the same four-zone-type coverage `chinese-historic` already had. (A prior
+attempt at this exact task stalled twice mid-agent-run without finishing —
+first during exploration, then again right at the finalize/verify step with
+the actual code already written and passing; this session picked the
+in-worktree diff up directly rather than re-running a third attempt, since
+the substantive work — four new recipe functions, dispatch wiring, a test
+update — was already complete and correct on inspection.)
+
+Added `shopGermanHistoric`/`mixedGermanHistoric` (guild hall / merchant
+house — jettied Fachwerk over a goods-handling ground floor: `com-low` a
+single wide stone archway with a hanging painted trade sign, `com-high` a
+full open timber-post market arcade) and `shopAmericanHistoric`/
+`mixedAmericanHistoric` (false-front Main Street storefronts over a
+boardwalk — `com-low` a single narrow storefront with its own awning,
+`com-high` a wider multi-tenant block via `bayLayout`, visibly distinct from
+`apartmentAmericanHistoric`'s single-entrance hotel scale) to
+`src/modules/buildings/generators.js`, wired into both `GENERATORS[...]`
+dispatch tables. Both reuse existing palette constants rather than
+inventing new ones. `tests/unit/generators.test.js` updated: the old
+"com-low/com-high/office/ind all fall back to modern" case split into a new
+one asserting `com-low`/`com-high` now differ from modern (dedicated
+recipes exist) and a narrower one for `office`/`ind` (still falling back,
+unchanged).
+
+Verified: `npm run build`/`lint` (0 new errors, same 126-warning baseline)/
+`npm run test:unit` (85/85) all clean. `node tools/check.mjs` against
+`?style=german&era=historic`: 0 console errors. The same check against
+`?style=american&era=historic` hit the tool's 150s readiness timeout —
+system load average was 12-14 at the time (many other concurrent sessions'
+dev servers/browsers running), and the identical target had already passed
+cleanly moments earlier via this branch's own `npm run test:e2e` run (which
+covers both new pairs). Treated as a resource-contention timeout, not a
+regression — worth re-confirming with a plain `node tools/check.mjs` once
+system load is lower, but not blocking.
+
+Left open in `FUNC-2` after this: whether `res-high` should be capped lower
+for a historic era (a 1300s town had nothing like a modern apartment block)
+is an optional, undecided design question, not a scoped task. Services/
+economy reinterpretation was being worked concurrently by another session
+in this same window — check `git log`/`BACKLOG.md` for its outcome before
+assuming `FUNC-2` is still open.
 
 ### 2026-09-05 (PAUSED — mid-merge, waiting on a concurrent session's uncommitted work)
 **Session paused here at Erik's request** (needed to prioritize another

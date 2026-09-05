@@ -2176,8 +2176,8 @@ function mixedChineseHistoric(b, lot, rng, mass, det) {
 // rather than a new window style, and the roof is thatch (a tinted 'shingle', reusing the existing
 // texture rather than adding a new registered material) or clay tile at a steeper pitch than the
 // modern German recipe. No brick-Gothic civic grandeur here — that is UX-1's Rathaus/church
-// landmarks; this is the ordinary residential building stock. res-low/res-high only, per FUNC-2's
-// own minimum scope; com-low is tracked as remaining scope in BACKLOG.md.
+// landmarks; this is the ordinary residential building stock. com-low/com-high (shopGermanHistoric/
+// mixedGermanHistoric, below apartmentGermanHistoric) round out the style's zone-type coverage.
 //
 // Reuses GERMAN_ROOF_TINTS/TIMBER_FRAME from the modern German recipes above (same palette family)
 // rather than inventing a parallel one, per this repo's own convention (AGENTS.md).
@@ -2355,15 +2355,172 @@ function apartmentGermanHistoric(b, lot, rng, mass, det) {
   return { height: wallH + rh, floors, residents, jobs, main: { x: 0, z: hz0, w: hw, d: hd, h: wallH } };
 }
 
+/**
+ * com-low (German, historic): a guild hall / merchant house — a jettied Fachwerk building on the
+ * same rubble-stone-ground-floor plan as houseGermanHistoric, but with a wide open archway for
+ * goods handling in place of a domestic door, and a hand-painted trade sign hung from a wrought-iron
+ * bracket rather than the modern German recipe's awning-and-backlit-sign-panel shopfront. Always at
+ * least 2 floors, same rationale as the res recipes above.
+ */
+function shopGermanHistoric(b, lot, rng, mass, det) {
+  const L = b.level, w = lot.w, d = lot.d, seed = rng();
+  const floors = L <= 3 ? 2 : rng.int(2, 3);
+  const floorH = 2.6, groundH = 3.3; // taller ground floor than the house recipe — room for the archway
+  const hw = Math.min(Math.max(7.5, w * rng.range(0.62, 0.82)), 12.5);
+  const hd = Math.min(Math.max(7.5, d * rng.range(0.55, 0.68)), 13);
+  const sb = Math.max(1.6, d * 0.10); // shallower setback than the house recipe — commerce sits close to the street
+  const hz0 = d / 2 - sb - hd / 2;
+  const stoneTint = rng.pick(MEDIEVAL_STONE_TINTS);
+  const infillTint = rng.pick(MEDIEVAL_INFILL_TINTS);
+  const bayW = rng.range(1.7, 2.1);
+
+  // ---- ground floor: rubble stone with a wide open arch for goods handling, no jetty ----
+  wallBox(mass, 'wall_stone', 0, hz0, hw, groundH, hd, plain('wall_stone'), stoneTint);
+  const archW = Math.min(hw * 0.55, 3.6), archH = groundH - 0.45;
+  P(mass, 'box', 'paint', 0, archH / 2, hz0 + hd / 2 + 0.04, archW, archH, 0.10, { color: stoneTint.map((c) => c * 0.4) }); // dark archway void
+  P(mass, 'cylLow', 'wall_stone', -archW / 2, archH / 2, hz0 + hd / 2 + 0.02, 0.24, archH, 0.24, { color: stoneTint.map((c) => Math.min(1, c * 1.1)) });
+  P(mass, 'cylLow', 'wall_stone', archW / 2, archH / 2, hz0 + hd / 2 + 0.02, 0.24, archH, 0.24, { color: stoneTint.map((c) => Math.min(1, c * 1.1)) });
+  P(mass, 'box', 'wall_stone', 0, archH + 0.10, hz0 + hd / 2 + 0.02, archW + 0.5, 0.20, 0.30, { color: stoneTint.map((c) => Math.min(1, c * 1.1)) }); // lintel
+  P(mass, 'plane', 'pave_slabs', 0, 0.045, hz0 + hd / 2 + 0.7, archW + 0.6, 1, 1.3, { color: [0.55, 0.54, 0.51] });
+
+  // ---- upper floor(s): jettied Fachwerk, same mechanism as houseGermanHistoric ----
+  const jetty = rng.range(0.30, 0.44);
+  let y = groundH, hz = hz0;
+  for (let f = 1; f < floors; f++) {
+    hz += jetty * 0.5;
+    const params = fp('plaster_painted', STYLE.RETAIL, floorH, floorH, bayW, 0.26, 0.55, seed * f);
+    wallBox(mass, 'plaster_painted', 0, hz, hw, floorH, hd, params, infillTint);
+    timberFloorFace(mass, 0, hz + hd / 2 + 0.035, hw, y, floorH);
+    const nJ = 4;
+    for (let i = 0; i < nJ; i++) {
+      const jx = -hw / 2 + 0.4 + (i * (hw - 0.8)) / (nJ - 1);
+      P(det, 'box', 'paint', jx, y - 0.06, hz + hd / 2 - jetty * 0.25, 0.10, 0.10, jetty + 0.3, { color: TIMBER_FRAME, t: 1 });
+    }
+    y += floorH;
+  }
+  const wallH = y, topHz = hz;
+
+  // ---- steep gabled roof: tile leans much more common than thatch on a commercial building ----
+  const thatch = rng.chance(0.2);
+  const roofMat = thatch ? 'shingle' : rng.pick(['tiles_a', 'tiles_b']);
+  const roofColor = thatch ? rng.pick(THATCH_TINTS) : rng.pick(GERMAN_ROOF_TINTS);
+  const ov = 0.30;
+  const ridgeAlongX = hw >= hd;
+  const span = (ridgeAlongX ? hd : hw) + 2 * ov;
+  const pitch = rng.range(0.90, 1.10); // see the pitch comment in houseGermanHistoric above — radians into Math.tan()
+  const rh = (span / 2) * Math.tan(pitch);
+  const rw = hw + 2 * ov, rd = hd + 2 * ov;
+  if (ridgeAlongX) P(mass, 'gable', roofMat, 0, wallH, topHz, rw, rh, rd, { color: roofColor });
+  else P(mass, 'gable', roofMat, 0, wallH, topHz, rd, rh, rw, { color: roofColor, ry: Math.PI / 2 });
+  const ridgeMat = RIDGE_MAT[roofMat] || 'tiles_ridge';
+  if (ridgeAlongX) P(mass, 'box', ridgeMat, 0, wallH + rh - 0.05, topHz, rw, 0.14, 0.30, { color: roofColor });
+  else P(mass, 'box', ridgeMat, 0, wallH + rh - 0.05, topHz, 0.30, 0.14, rd, { color: roofColor });
+
+  // ---- hanging painted guild/trade sign on a wrought-iron bracket — the period answer to the
+  // modern recipe's awning + backlit sign panel; AWNING's muted heraldic tones reused rather than a
+  // new palette ----
+  const signCol = rng.pick(AWNING);
+  const signX = hw / 2 - 0.5, signZ = hz0 + hd / 2 + 0.02;
+  P(det, 'box', 'metal_dark', signX, groundH * 0.62, signZ + 0.45, 0.05, 0.05, 0.9, { color: [0.14, 0.14, 0.15], t: 1 }); // bracket arm, projecting over the street
+  P(det, 'cylLow', 'metal_dark', signX, groundH * 0.62 - 0.20, signZ + 0.85, 0.03, 0.4, 0.03, { color: [0.14, 0.14, 0.15], t: 1 }); // hanger rod
+  P(mass, 'box', 'paint', signX, groundH * 0.62 - 0.45, signZ + 0.85, 0.55, 0.55, 0.05, { color: signCol }); // painted trade sign board
+
+  lotPerimeterFence(det, w, d, 1.7, 'wall', stoneTint.map((c) => c * 0.85), 0);
+  const jobs = Math.max(2, Math.round((hw * hd) / 38 + (floors - 1) * hw * hd / 70));
+  return { height: wallH + rh, floors, residents: 0, jobs, main: { x: 0, z: hz0, w: hw, d: hd, h: wallH } };
+}
+
+/**
+ * com-high (German, historic): a larger multi-bay guildhall/warehouse — the same jettied Fachwerk
+ * upper floors as apartmentGermanHistoric, but the whole ground floor opens as a row of heavy-timber
+ * arcade bays (a market loggia) rather than that recipe's single warehouse doorway, with a painted
+ * trade sign hung under every couple of bays — the guildhall's multi-tenant read next to com-low's
+ * single-shop scale and apartmentGermanHistoric's single-entrance Kaufmannshaus.
+ */
+function mixedGermanHistoric(b, lot, rng, mass, det) {
+  const L = b.level, w = lot.w, d = lot.d, seed = rng();
+  const floors = Math.max(3, Math.min(5, 3 + Math.floor(L / 2)));
+  const floorH = 2.7, groundH = 3.6;
+  const hw = Math.min(Math.max(12, w * rng.range(0.78, 0.9)), 19);
+  const hd = Math.min(Math.max(10, d * rng.range(0.6, 0.72)), 17);
+  const sb = Math.max(1.4, d * 0.08);
+  const hz0 = d / 2 - sb - hd / 2;
+  const stoneTint = rng.pick(MEDIEVAL_STONE_TINTS);
+  const infillTint = rng.pick(MEDIEVAL_INFILL_TINTS);
+  const bayW = rng.range(2.0, 2.5);
+
+  // ---- ground floor: an open arcade of heavy timber posts, the market-loggia read a guildhall
+  // needs in place of a single warehouse doorway ----
+  const archH = groundH - 0.35;
+  P(mass, 'box', 'paint', 0, archH / 2, hz0 + hd / 2 - 0.5, hw - 0.6, archH, hd - 1.0, { color: stoneTint.map((c) => c * 0.35) }); // recessed dark arcade void
+  const lay = bayLayout(hw - 0.6, bayW);
+  const nb = lay.nB, bay = lay.bay;
+  for (let i = 0; i <= nb; i++) {
+    const x = lay.x0 + i * bay;
+    P(mass, 'box', 'paint', x, archH / 2, hz0 + hd / 2 + 0.02, 0.30, archH, 0.30, { color: TIMBER_FRAME }); // timber post
+  }
+  P(mass, 'box', 'paint', 0, archH + 0.10, hz0 + hd / 2 + 0.02, hw, 0.22, 0.34, { color: TIMBER_FRAME }); // arcade head beam
+  P(mass, 'plane', 'pave_slabs', 0, 0.045, hz0 + hd / 2 + 1.0, hw - 0.4, 1, 1.9, { color: [0.55, 0.54, 0.51] });
+
+  // painted trade signs hung under the arcade beam, one per two-to-three bays
+  const unitBays = Math.max(1, Math.round(nb / rng.int(2, 3)));
+  for (let u = 0; u < nb; u += unitBays) {
+    const nBays = Math.min(unitBays, nb - u);
+    const x = lay.x0 + (u + nBays / 2) * bay;
+    const sw = Math.min(nBays * bay - 0.6, 2.4);
+    P(mass, 'box', 'paint', x, archH - 0.35, hz0 + hd / 2 + 0.20, sw, 0.5, 0.05, { color: rng.pick(AWNING) });
+  }
+
+  // ---- upper floors: jettied Fachwerk, same mechanism as apartmentGermanHistoric ----
+  const jetty = rng.range(0.28, 0.42);
+  let y = groundH, hz = hz0;
+  for (let f = 1; f < floors; f++) {
+    hz += jetty * 0.5;
+    const params = fp('plaster_painted', STYLE.RETAIL, floorH, floorH, bayW, 0.28, 0.55, seed * f);
+    wallBox(mass, 'plaster_painted', 0, hz, hw, floorH, hd, params, infillTint);
+    timberFloorFace(mass, 0, hz + hd / 2 + 0.035, hw, y, floorH);
+    const nJ = 6;
+    for (let i = 0; i < nJ; i++) {
+      const jx = -hw / 2 + 0.4 + (i * (hw - 0.8)) / (nJ - 1);
+      P(det, 'box', 'paint', jx, y - 0.06, hz + hd / 2 - jetty * 0.25, 0.11, 0.11, jetty * 1.05 + 0.3, { color: TIMBER_FRAME, t: 1 });
+    }
+    y += floorH;
+  }
+  const wallH = y, topHz = hz;
+
+  const roofMat = rng.pick(['tiles_a', 'tiles_b']); // guildhalls of this scale lean tile, never thatch
+  const roofColor = rng.pick(GERMAN_ROOF_TINTS);
+  const ov = 0.34;
+  const ridgeAlongX = hw >= hd;
+  const span = (ridgeAlongX ? hd : hw) + 2 * ov;
+  const pitch = rng.range(0.85, 1.05);
+  const rh = (span / 2) * Math.tan(pitch);
+  const rw = hw + 2 * ov, rd = hd + 2 * ov;
+  if (ridgeAlongX) P(mass, 'gable', roofMat, 0, wallH, topHz, rw, rh, rd, { color: roofColor });
+  else P(mass, 'gable', roofMat, 0, wallH, topHz, rd, rh, rw, { color: roofColor, ry: Math.PI / 2 });
+  const ridgeMat = RIDGE_MAT[roofMat] || 'tiles_ridge';
+  if (ridgeAlongX) P(mass, 'box', ridgeMat, 0, wallH + rh - 0.05, topHz, rw, 0.16, 0.32, { color: roofColor });
+  else P(mass, 'box', ridgeMat, 0, wallH + rh - 0.05, topHz, 0.32, 0.16, rd, { color: roofColor });
+  if (!ridgeAlongX && rng.chance(0.7)) { // hoist beam + pulley, same storehouse detail as apartmentGermanHistoric
+    P(det, 'box', 'paint', 0, wallH + rh * 0.55, topHz + hd / 2 + 0.5, 0.18, 0.18, 1.0, { color: TIMBER_FRAME, t: 1 });
+    P(det, 'cylLow', 'metal_dark', 0, wallH + rh * 0.55, topHz + hd / 2 + 1.0, 0.11, 0.11, 0.11, { color: [0.2, 0.2, 0.22], t: 1 });
+  }
+
+  lotPerimeterFence(det, w, d, 1.7, 'wall', stoneTint.map((c) => c * 0.9), 0);
+  const jobs = Math.max(3, Math.round((hw * hd) / 30 + (floors - 1) * hw * hd / 42));
+  return { height: wallH + rh, floors, residents: 0, jobs, main: { x: 0, z: hz0, w: hw, d: hd, h: wallH } };
+}
+
 // ---------------------------------------------------------------------------------------------
 // cityStyle='american', cityEra='historic' recipes (FUNC-2): ~19th century frontier — wood-frame
 // clapboard houses with a full-width covered porch (the single defining feature that separates a
 // frontier house from the modern American res-low recipe's attached-garage suburban house) and,
 // for res-high, an Old West Main Street false-front building over a covered boardwalk. No glass
 // curtain walls, no modern massing, and critically no garage/driveway anywhere — the traffic-mode
-// side of this same backlog item establishes that this era has no motor vehicles at all. res-low/
-// res-high only, per FUNC-2's own minimum scope; com-low is tracked as remaining scope in
-// BACKLOG.md.
+// side of this same backlog item establishes that this era has no motor vehicles at all. com-low/
+// com-high (shopAmericanHistoric/mixedAmericanHistoric, below apartmentAmericanHistoric) round out
+// the style's zone-type coverage, differentiated from that recipe's single-entrance false front by
+// scale (one shopfront vs. a multi-storefront block) rather than by inventing a new silhouette.
 
 /** Weathered/period clapboard paint — whitewash, barn red, muted greens/greys. A subset of the
  *  modern siding palette reused rather than duplicated, per this repo's own convention. */
@@ -2510,6 +2667,114 @@ function apartmentAmericanHistoric(b, lot, rng, mass, det) {
   return { height: frontH, floors, residents, jobs, main: { x: 0, z: hz, w: hw, d: hd, h: realWallH } };
 }
 
+/**
+ * com-low (American, historic): a single narrow Main Street storefront — a false front barely
+ * proud of its real roofline, one recessed door + one large wood-framed shop window, and a canvas
+ * awning (the shared `awning()` prop the modern recipes use, tinted to a period colour) over the
+ * boardwalk — the single-shop scale next to apartmentAmericanHistoric's wider hotel/boarding-house
+ * block with its flat boardwalk canopy on posts and upstairs balcony.
+ */
+function shopAmericanHistoric(b, lot, rng, mass, det) {
+  const w = lot.w, d = lot.d, seed = rng();
+  const floors = 1;
+  const groundH = 3.4, floorH = groundH;
+  const wallH = groundH + 0.2;
+  const hw = Math.min(Math.max(6.5, w * rng.range(0.42, 0.58)), 11);
+  const hd = Math.min(Math.max(7, d * rng.range(0.42, 0.55)), 12);
+  const sb = Math.max(1.6, d * 0.10);
+  const hz = d / 2 - sb - hd / 2;
+  const tint = rng.pick(FRONTIER_SIDING_TINTS);
+  const bayW = rng.range(2.2, 2.8);
+  const params = fp('siding', STYLE.RETAIL, floorH, groundH, bayW, 0.55, 0.7, seed);
+  wallBox(mass, 'siding', 0, hz, hw, wallH, hd, params, tint);
+
+  // ---- false front: just proud of the real roofline, narrower and shorter than
+  // apartmentAmericanHistoric's block-scale false front ----
+  const frontH = wallH + rng.range(1.0, 1.8);
+  const frontZ = hz + hd / 2 + 0.05;
+  P(mass, 'box', 'paint', 0, (wallH + frontH) / 2, frontZ, hw + 0.2, frontH - wallH, 0.12, { color: tint.map((c) => c * 0.94) });
+  P(mass, 'box', 'paint', 0, frontH - 0.08, frontZ, hw + 0.5, 0.16, 0.26, { color: [0.32, 0.28, 0.22] }); // cornice cap
+  P(det, 'box', 'paint', 0, wallH * 0.68, frontZ + 0.08, hw * 0.7, 0.75, 0.05, { color: rng.pick(FRONTIER_SIDING_TINTS), t: 1 }); // painted lettering board
+
+  // ---- shallow shed roof, mostly hidden behind the false front ----
+  const pitch = 0.24;
+  const rh = hd * 0.4 * Math.tan(pitch);
+  P(mass, 'box', 'shingle', 0, wallH + rh * 0.5 - 0.1, hz - hd * 0.2, hw + 0.3, rh + 0.15, hd * 0.6, { color: rng.pick(FRONTIER_ROOF_TINTS), rx: -pitch });
+
+  // ---- single recessed shopfront: one door + one large period wood-framed window ----
+  const doorX = -hw * 0.22, winX = hw * 0.20, winW = hw * 0.38;
+  P(mass, 'box', 'paint', doorX, 0, hz + hd / 2 + 0.03, 1.0, groundH - 0.5, 0.06, { color: [0.30, 0.26, 0.20] });
+  P(mass, 'box', 'glass', doorX, 0.05, hz + hd / 2 + 0.06, 0.82, groundH - 0.95, 0.05, { color: [0.16, 0.22, 0.24], t: 1 });
+  P(mass, 'box', 'paint', winX, 0, hz + hd / 2 + 0.03, winW + 0.3, groundH - 0.6, 0.06, { color: [0.30, 0.26, 0.20] }); // window frame
+  P(mass, 'box', 'glass', winX, 0.05, hz + hd / 2 + 0.06, winW, groundH - 1.0, 0.05, { color: [0.16, 0.22, 0.24], t: 1 });
+
+  // ---- canvas awning over the boardwalk — this recipe's own canopy, not apartmentAmericanHistoric's
+  // flat wood canopy-on-posts ----
+  awning(det, 0, groundH - 1.1, hz + hd / 2, hw * 0.85, rng.pick(AWNING), rng);
+  P(mass, 'plane', 'pave_concrete', 0, 0.03, hz + hd / 2 + 1.3, hw + 0.3, 0.10, 2.0, { color: [0.50, 0.48, 0.44] }); // boardwalk deck
+
+  P(det, 'cylLow', 'wood', -hw / 2 - 0.6, 0.45, hz + hd / 2 + 1.8, 0.06, 0.9, 0.06, { t: 1 }); // hitching post, no driveway/garage
+
+  const jobs = Math.max(1, Math.round((hw * hd) / 50));
+  return { height: frontH, floors, residents: 0, jobs, main: { x: 0, z: hz, w: hw, d: hd, h: wallH } };
+}
+
+/**
+ * com-high (American, historic): a wider false-front block housing several storefronts side by
+ * side under one shared cornice and boardwalk — apartmentAmericanHistoric's hotel/boarding-house
+ * scale turned into a general-store/saloon row instead, with per-storefront doors, windows, awnings
+ * and painted lettering boards (via `bayLayout`, the same per-bay mechanism the German/Chinese
+ * modern recipes use) rather than that recipe's single entrance and upstairs balcony.
+ */
+function mixedAmericanHistoric(b, lot, rng, mass, det) {
+  const L = b.level, w = lot.w, d = lot.d, seed = rng();
+  const floors = Math.max(1, Math.min(2, L));
+  const groundH = 3.6, floorH = 2.8;
+  const wallH = groundH + Math.max(0, floors - 1) * floorH + 0.2;
+  const hw = Math.min(Math.max(14, w * rng.range(0.78, 0.9)), 24);
+  const hd = Math.min(Math.max(8, d * rng.range(0.5, 0.62)), 14);
+  const hz = d / 2 - Math.max(2.0, d * 0.10) - hd / 2;
+  const tint = rng.pick(FRONTIER_SIDING_TINTS);
+  const bayW = rng.range(3.0, 3.8);
+  const params = fp('siding', STYLE.RETAIL, floorH, groundH, bayW, 0.5, 0.68, seed);
+  wallBox(mass, 'siding', 0, hz, hw, wallH, hd, params, tint);
+
+  // ---- false front spanning the whole block under one shared cornice ----
+  const frontH = wallH + rng.range(1.6, 2.6);
+  const frontZ = hz + hd / 2 + 0.06;
+  P(mass, 'box', 'paint', 0, (wallH + frontH) / 2, frontZ, hw + 0.3, frontH - wallH, 0.14, { color: tint.map((c) => c * 0.94) });
+  P(mass, 'box', 'paint', 0, frontH - 0.10, frontZ, hw + 0.7, 0.20, 0.30, { color: [0.32, 0.28, 0.22] }); // cornice cap
+
+  const pitch = 0.24;
+  const rh = hd * 0.4 * Math.tan(pitch);
+  P(mass, 'box', 'shingle', 0, wallH + rh * 0.5 - 0.1, hz - hd * 0.18, hw + 0.4, rh + 0.2, hd * 0.65, { color: rng.pick(FRONTIER_ROOF_TINTS), rx: -pitch });
+
+  // ---- per-storefront doors, windows, awnings and painted lettering boards, one unit per two-to-
+  // four bays — the multi-tenant read next to com-low's single shopfront ----
+  const lay = bayLayout(hw, bayW);
+  const nb = lay.nB, bay = lay.bay;
+  const unitBays = Math.max(1, Math.round(nb / rng.int(2, 4)));
+  const awnCol = rng.pick(AWNING);
+  for (let u = 0; u < nb; u += unitBays) {
+    const nBays = Math.min(unitBays, nb - u);
+    const x = lay.x0 + (u + nBays / 2) * bay;
+    const uw = nBays * bay - 0.4;
+    const doorX = x - uw * 0.22, winX = x + uw * 0.14, winW = uw * 0.4;
+    P(mass, 'box', 'paint', doorX, 0, hz + hd / 2 + 0.03, 0.95, groundH - 0.5, 0.06, { color: [0.30, 0.26, 0.20] });
+    P(mass, 'box', 'glass', doorX, 0.05, hz + hd / 2 + 0.06, 0.78, groundH - 0.95, 0.05, { color: [0.16, 0.22, 0.24], t: 1 });
+    P(mass, 'box', 'paint', winX, 0, hz + hd / 2 + 0.03, winW + 0.3, groundH - 0.6, 0.06, { color: [0.30, 0.26, 0.20] });
+    P(mass, 'box', 'glass', winX, 0.05, hz + hd / 2 + 0.06, winW, groundH - 1.0, 0.05, { color: [0.16, 0.22, 0.24], t: 1 });
+    awning(det, x, groundH - 1.15, hz + hd / 2, uw * 0.9, (Math.floor(u / unitBays)) % 2 < 1 ? awnCol : rng.pick(AWNING), rng);
+    P(mass, 'box', 'paint', x, groundH * 0.7, frontZ + 0.10, uw * 0.6, 0.65, 0.05, { color: rng.pick(FRONTIER_SIDING_TINTS), t: 1 }); // painted lettering board
+  }
+  P(mass, 'plane', 'pave_concrete', 0, 0.03, hz + hd / 2 + 1.3, hw + 0.4, 0.10, 2.0, { color: [0.50, 0.48, 0.44] }); // shared boardwalk deck
+
+  fenceRun(det, 'board', -hw / 2, hz + hd / 2 + 2.0, hw / 2, hz + hd / 2 + 2.0, 0.9, rng.pick(BOARD_TINTS)); // hitching rail along the whole frontage, no driveway/garage
+
+  const jobs = Math.max(4, Math.round((hw * hd) / 40 + (floors - 1) * hw * hd / 55));
+  return { height: frontH, floors, residents: 0, jobs, main: { x: 0, z: hz, w: hw, d: hd, h: wallH } };
+}
+
 const GENERATORS = {
   american: { 'res-low': house, 'res-high': apartment, 'com-low': shop, 'com-high': mixed, office, ind: industrial },
   german: { 'res-low': houseGerman, 'res-high': apartmentGerman, 'com-low': shopGerman, 'com-high': mixedGerman, office: officeGerman, ind: industrialGerman },
@@ -2517,8 +2782,8 @@ const GENERATORS = {
   // cityEra='historic' (FUNC-2) — flat '<style>-historic' key, see the comment above
   // houseChineseHistoric for why this isn't a nested GENERATORS.chinese.historic table instead.
   'chinese-historic': { 'res-low': houseChineseHistoric, 'res-high': apartmentChineseHistoric, 'com-low': shopChineseHistoric, 'com-high': mixedChineseHistoric },
-  'german-historic': { 'res-low': houseGermanHistoric, 'res-high': apartmentGermanHistoric },
-  'american-historic': { 'res-low': houseAmericanHistoric, 'res-high': apartmentAmericanHistoric },
+  'german-historic': { 'res-low': houseGermanHistoric, 'res-high': apartmentGermanHistoric, 'com-low': shopGermanHistoric, 'com-high': mixedGermanHistoric },
+  'american-historic': { 'res-low': houseAmericanHistoric, 'res-high': apartmentAmericanHistoric, 'com-low': shopAmericanHistoric, 'com-high': mixedAmericanHistoric },
 };
 
 /**

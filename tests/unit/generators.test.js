@@ -96,9 +96,19 @@ describe('generate() — cityEra flat "<style>-historic" dispatch key (FUNC-2)',
     }
   });
 
-  it('german-historic/american-historic com-low/com-high/office/ind (no dedicated historic recipe for these zone types yet) fall back to that style\'s modern table', () => {
+  it('german-historic/american-historic com-low/com-high use dedicated historic recipes, not the modern table', () => {
     for (const style of ['german', 'american']) {
-      for (const type of ['com-low', 'com-high', 'office', 'ind']) {
+      for (const type of ['com-low', 'com-high']) {
+        const modern = build(style, type, 13);
+        const historic = build(`${style}-historic`, type, 13);
+        expect(historic).not.toEqual(modern);
+      }
+    }
+  });
+
+  it('german-historic/american-historic office/ind (no dedicated historic recipe for these zone types yet) fall back to that style\'s modern table', () => {
+    for (const style of ['german', 'american']) {
+      for (const type of ['office', 'ind']) {
         const modern = build(style, type, 13);
         const historic = build(`${style}-historic`, type, 13);
         expect(historic).toEqual(modern);
