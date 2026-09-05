@@ -49,26 +49,29 @@ must not error; warnings are fine, not yet a hard gate) + `npm run build` +
 
 ## Open backlog (summary)
 
-13 open items, 1 in progress (`FUNC-2`). Full detail and IDs in
-`BACKLOG.md` — this summary was last refreshed 2026-09-05 after `FUNC-2`'s
-mechanism + chinese-historic proof slice shipped (see Recent context
-below); re-check the actual counts there before trusting this paragraph if
-it's been a while.
+9 open items, 1 in progress (`FUNC-2`). Full detail and IDs in
+`BACKLOG.md` — this summary was last refreshed 2026-09-05 after three
+sessions' work landed on `main` within the same window: `FUNC-1` (Chinese
+style) and `FUNC-3` (save/load) shipped independently; a second session
+shipped `SEC-2`, `INFRA-4`, `UX-1`, `UX-2`, `UX-3`, including its own merge
+resolving a `UX-2` file overlap; this session shipped `FUNC-2`'s mechanism
++ chinese-historic proof slice (see Recent context below). Re-check the
+actual counts there before trusting this paragraph if it's been a while.
 
 - 🎯 Functionality: `FUNC-2` (historic-era toggle — mechanism + one
   (style, era) pair shipped, 5 pairs + roads/zoning/services remain,
   in progress), `FUNC-4` (no bankruptcy consequence). `FUNC-1`
   (Chinese style) and `FUNC-3` (save/load) shipped 2026-09-05.
-- 🎨 UI/UX: `UX-1` (German landmarks), `UX-3` (modal focus trap). `UX-2`
-  (German vehicle mix) shipped 2026-09-05.
+- 🎨 UI/UX: none open — `UX-1` (German landmarks), `UX-2` (German vehicle
+  mix), `UX-3` (modal focus trap) all shipped 2026-09-05.
 - 🧪 Testing: `TEST-1` (unit tests), `TEST-2` (formalize e2e smoke test)
 - ⚙️ Infrastructure: `INFRA-1` (rename/fork), `INFRA-5`–`INFRA-9` — the
   parity-with-Compass PM/quality initiative plus the stale-homepage-link
   finding. `INFRA-2`/`INFRA-3`/`INFRA-4` (tracker, `AGENTS.md`, ESLint)
   already shipped.
 - 🐞 Bugs: none open — `BUG-1` through `BUG-7` all shipped 2026-09-04.
-- 🔒 Security: `SEC-2` (`html:` escape-hatch footgun) open; `SEC-1`
-  (unclamped `?map=`) shipped 2026-09-04.
+- 🔒 Security: none open — `SEC-1` (unclamped `?map=`) shipped 2026-09-04,
+  `SEC-2` (`html:` escape-hatch footgun) shipped 2026-09-05.
 
 ## Known pitfalls
 
@@ -328,6 +331,108 @@ popping the stash back (one `package-lock.json` merge conflict, resolved by
 regenerating it with `npm install` rather than hand-merging). Worth a
 structural fix (`worktree.baseRef: head`, or always branching explicitly
 per `AGENTS.md`) so the next session doesn't hit it a third time.
+### 2026-09-05 (UX-1 rathaus() redone — first pass rejected on review)
+Coordinator reviewed the two close-up screenshots from the first `UX-1`
+pass below: `germanChurch()` approved as-is ("genuinely good... reads as a
+distinct, convincing landmark"); `rathaus()` rejected — "reads as a plain
+tan/brown box tower with an oversized dark conical spire stuck on one
+corner... doesn't stand out from the surrounding office/residential towers
+at all." Four concrete problems named: the stepped gable didn't read at
+all, no visible clock, the spire looked disconnected ("witch's hat"), and
+no aerial-scale distinctiveness from an ordinary tower.
+
+Rebuilt `rathaus()` from scratch with a different composition rather than
+tweaking parameters: the hall is now deliberately LOW and WIDE (`60×26`,
+`hWall=11` — three storeys, not a tower) so a slender tower behind it reads
+as a distinct accent instead of fusing into one mass; the crow-stepped
+gable is now full-width (up to 92% of the hall's depth) and stands proud at
+the very front (in front of, not beside, the tower), reaching ~11 m above
+the roof ridge so it's the dominant close-up silhouette; the clock tower is
+narrower (8.5 m) and set back 8 m from the gable so it never occludes it;
+a parapet cornice band now separates the tower shaft from the spire instead
+of the cone sitting directly on the wall; the spire itself is sized to
+~1.15× the tower width instead of ~1.6×.
+
+**Two real, separate clock bugs found and fixed** while getting the clock
+to actually render (visual inspection via cropped screenshots at 2-4×
+zoom caught what `check.mjs`'s console-error assertion structurally can't):
+(1) the clock used `lamp_glow`, whose base material colour is near-black —
+only its emissive channel lights up, at night — so a "pale" vertex tint on
+it was invisible by day regardless of value; switched to `markings`
+(white-based, vertex tint IS the daytime colour). (2) the clock's Y
+placement was `ridgeTop + 3.5` with no `y +` prefix, while every sibling
+element in the function correctly writes `y + ridgeTop + ...` — `y` is the
+landmark's terrain height (~8.4 here), so the clock was rendering ~8 m too
+low, fully buried inside the roof volume and invisible from any angle no
+matter how the material or disc orientation was fixed. Caught by comparing
+a zoomed crop against the known Y ranges of the tower's other bands, not by
+any error/log — nothing threw, it just silently rendered in the wrong
+place. Also added a same-position mirrored-normal disc pair per clock face
+(cheap insurance against a suspected but unconfirmed sign error in the
+rotateX/rotateZ pre-rotation used to orient a flat disc towards each of the
+tower's four sides) rather than trusting a single derived orientation.
+
+Verified same as the original pass: `npm run build` clean; `tools/check.mjs`
+exit 0, no console errors, for both `?style=german` and the default URL —
+unchanged, since none of this bears on module wiring. New screenshots:
+`shots/ux1-rathaus-closeup-v2.png` (old one kept at
+`shots/ux1-rathaus-closeup.png` for comparison) and
+`shots/ux1-aerial-german-v2.png`. Confirmed by re-reading the crops myself
+before reporting back: the stepped gable and clock are now both clearly
+legible up close, and at aerial distance the long dark-roofed low hall with
+a small spike reads as visibly different massing from the surrounding
+towers, not just a texture change.
+
+### 2026-09-05 (UX-1 shipped — German landmark buildings)
+Added `cityStyle`-aware historic landmarks for German cities, per `UX-1`.
+`src/demo/Landmarks.js` gained two new generator functions and a branch in
+`buildLandmarks()`'s switch on `ctx.world.cityStyle === 'german'`:
+- `rathaus()` replaces `townHall()` for the `'townhall'` landmark: a
+  rendered civic hall with a crow-stepped gable facade (three stacked,
+  narrowing tiers) flanking a central square clock tower under a steep
+  4-sided pyramidal spire (a `cyl(..., 4, ...)` rotated 45° to sit flush on
+  the square tower) — replacing the American recipe's neoclassical
+  colonnade/pediment/dome.
+- `germanChurch()` replaces `cathedral()` for the `'cathedral'` landmark: a
+  deep clinker-brick (Backstein) nave and buttresses with a single tall,
+  narrow tower and a noticeably steeper/more slender spire than
+  `cathedral()`'s, twin lancet windows replacing the round rose window.
+Both reuse the existing `box()`/`gable()`/`cyl()`/`at()` construction
+pattern from `townHall()`/`cathedral()` — no new geometry helpers needed.
+Palette (`GERMAN_RENDER_TINTS`, `GERMAN_ROOF_TINTS`, `GERMAN_BRICK_TINTS`,
+`TIMBER_FRAME`) duplicated into `Landmarks.js` from the values already
+established in `src/modules/buildings/generators.js`, per that task's
+explicit instruction to keep the change surgical (no cross-file export
+added). Only `src/demo/Landmarks.js` touched.
+
+**Worktree base-ref bug caught and fixed before starting.** The assigned
+worktree had been branched from the stale `origin/main` (a single-commit
+fork point, `INFRA-1`'s known issue — see `AGENTS.md` §Ways of working),
+not local `main`, and was 45 commits behind — missing all six German
+`GENERATORS` recipes (`generators.js` was 1088 lines vs. local `main`'s
+1751). Fast-forwarded the worktree branch onto local `main`
+(`git merge main --ff-only`, safe since the worktree branch had zero
+unique commits) before writing any code. Worth normalizing
+`EnterWorktree`'s default base ref or `worktree.baseRef` for this repo so
+future sessions don't hit this silently.
+
+Verified: `npm run build` clean; `tools/check.mjs` exit 0 with 0 console
+errors for both `?style=german` and the default (unstyled/American) URL.
+Visual verification via `tools/shot.mjs` (screenshots in `.gitignore`d
+`shots/`, not committed) — both new landmarks read as distinctly
+German/Central-European silhouettes next to the same-family American
+originals; see the shipped commit message and `BACKLOG.md`'s `UX-1` entry
+for full detail. One rendering quirk worth knowing for next time: the
+existing `gfx.facade('stone', seed)` civic-building texture renders
+noticeably darker/warmer-brown than its raw tint value would suggest under
+indirect/shadowed lighting — confirmed this is pre-existing behavior
+shared by the untouched American `townHall()`, not something the German
+recipe introduced, by sampling the merged mesh's vertex colors directly
+and comparing an American-style shot at the same camera angle/time.
+
+Not done, flagged as a possible follow-up rather than in scope here: a
+dedicated Marktplatz/plaza landmark (no such landmark type exists in
+`g.LANDMARK` today — `UX-1` covers the two the map already had).
 
 ### 2026-09-04 (BUG-1 through BUG-7 + SEC-1 shipped — 8 parallel background agents)
 Executed the full QA-review bug/security punch list in one pass: 8 fixes

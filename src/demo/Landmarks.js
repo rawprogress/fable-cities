@@ -24,6 +24,20 @@ const STEEL = lin('#9a9ea2');
 const DARK = lin('#3b3d40');
 const RED = lin('#c23a24');
 
+// German (cityStyle='german') landmark palette — matches the established German recipe palette in
+// src/modules/buildings/generators.js (GERMAN_RENDER_TINTS / GERMAN_ROOF_TINTS / GERMAN_BRICK_TINTS),
+// duplicated here rather than exported from that module to keep this change surgical.
+const GERMAN_RENDER_TINTS = [
+  [0.86, 0.83, 0.74], [0.82, 0.78, 0.64], [0.78, 0.74, 0.68], [0.72, 0.74, 0.76],
+  [0.88, 0.85, 0.80], [0.76, 0.70, 0.56], [0.68, 0.70, 0.68], [0.80, 0.72, 0.60],
+];
+const GERMAN_ROOF_TINTS = [
+  [0.52, 0.20, 0.15], [0.46, 0.19, 0.16], [0.40, 0.17, 0.15],
+  [0.26, 0.26, 0.28], [0.20, 0.20, 0.22], [0.33, 0.33, 0.34],
+];
+const GERMAN_BRICK_TINTS = [[0.40, 0.17, 0.13], [0.34, 0.15, 0.12], [0.28, 0.13, 0.11], [0.44, 0.20, 0.15], [0.24, 0.12, 0.10]];
+const TIMBER_FRAME = [0.16, 0.12, 0.09];
+
 export function buildLandmarks(ctx, gfx, g) {
   const { world } = ctx;
   const terrain = world.terrain;
@@ -32,14 +46,13 @@ export function buildLandmarks(ctx, gfx, g) {
   const made = [];
   const reserved = [];
   const yaw = g.yaw;
-  // FUNC-1: the first cityStyle-aware pass through this file. Only the 'townhall' and 'cathedral'
-  // pads get a Chinese-specific ensemble below — the tower_deco/tower_round/tower_twin/arena/
-  // observation/concerthall forms stay the same generic American/international forms regardless of
-  // cityStyle, same incremental-rollout shape as the GENERATORS fallback in
-  // src/modules/buildings/generators.js (see this repo's AGENTS.md sticky decision). UX-1 (German
-  // landmarks, still open) should add a `chineseStyle ? … : germanStyle ? … : …` branch alongside
-  // this one rather than inventing a parallel dispatch mechanism.
+  // cityStyle-aware pass through this file (FUNC-1 added Chinese, UX-1 added German). Only the
+  // 'townhall' and 'cathedral' pads get a style-specific ensemble below — the tower_deco/
+  // tower_round/tower_twin/arena/observation/concerthall forms stay the same generic American/
+  // international forms regardless of cityStyle, same incremental-rollout shape as the GENERATORS
+  // fallback in src/modules/buildings/generators.js (see this repo's AGENTS.md sticky decision).
   const chineseStyle = world.cityStyle === 'chinese';
+  const german = world.cityStyle === 'german';
 
   const groundY = (u, v) => { const p = g.L(u, v); return terrain.getHeight(p.x, p.z); };
   /** Level a pad and clear its trees, then return the pad height. */
@@ -80,10 +93,12 @@ export function buildLandmarks(ctx, gfx, g) {
           const gx = p.x + Math.sin(yaw) * 26, gz = p.z + Math.cos(yaw) * 26;
           paifangGate(b, rng, gx, y, gz, yaw);
         }
+        else if (german) germanChurch(b, rng, p.x, y, p.z, yaw);
         else cathedral(b, rng, p.x, y, p.z, yaw);
         break;
       case 'townhall':
         if (chineseStyle) templeComplex(b, rng, p.x, y, p.z, yaw);
+        else if (german) rathaus(b, gfx, rng, p.x, y, p.z, yaw);
         else townHall(b, gfx, rng, p.x, y, p.z, yaw);
         break;
       default: break;
@@ -286,6 +301,148 @@ function townHall(b, gfx, rng, x, y, z, yaw) {
   b.push('metal', at(cyl(4.5, 9.5, 9, 20, 4, lin('#5f7a6c')), x, y + 30, z, yaw));
   b.push('metal', at(cyl(1.2, 3.2, 5, 12, 3, lin('#5f7a6c')), x, y + 37, z, yaw));
   b.push('lamp_glow', at(cyl(2.1, 2.1, 0.5, 16, 2, lin('#ded6c2')), x, y + 26.5, z + 0.0, yaw));
+  void rng;
+}
+
+/**
+ * Rathaus (German town hall) — v2, redesigned after a review pass found the v1 silhouette read as a
+ * plain office-style tower with a cone stuck on a corner. This version deliberately makes the hall a
+ * LOW, WIDE civic block (not a tower) with a tall, wide, camera-facing crow-stepped gable standing
+ * proud at the front (in front of, not beside, everything else so it can never be occluded), and a
+ * distinctly slender, secondary clock tower set back behind it — the tower is the tallest element but
+ * the narrowest, so the gable reads as the dominant mass up close and the tower spike still breaks the
+ * skyline at range. cityStyle='german' replacement for townHall().
+ */
+function rathaus(b, gfx, rng, x, y, z, yaw) {
+  const skin = gfx.facade('stone', 733);
+  const wallTint = rng.pick(GERMAN_RENDER_TINTS);
+  const roofTint = rng.pick(GERMAN_ROOF_TINTS);
+  // A long, low hall — 3 storeys, not a tower — so the tower behind it reads as a distinct accent.
+  const W = 60, D = 26, hWall = 11;
+  // local (lx, lz) -> world offset, matching the yaw convention used by cathedral()/townHall() above.
+  const off = (lx, lz) => [x + lx * Math.cos(yaw) + lz * Math.sin(yaw), z - lx * Math.sin(yaw) + lz * Math.cos(yaw)];
+
+  b.push('concrete', at(box(W + 12, 1.6, D + 12, 3, STONE), x, y + 0.8, z, yaw));
+  b.push(skin, at(box(W, hWall, D, FACADE_TILE, wallTint), x, y + hWall / 2, z, yaw));
+  // dark timber-toned cornice band under the eave
+  b.push('concrete_dark', at(box(W + 1.0, 0.6, D + 1.0, 3, TIMBER_FRAME), x, y + hWall - 0.3, z, yaw));
+  // low pitched roof over the hall — ridge only 7 m above the eave, kept modest on purpose
+  const ridgeH = 7;
+  b.push('concrete_dark', at(gable(W - 10, ridgeH, D + 1.6, 3, roofTint), x, y + hWall, z, yaw));
+  const ridgeTop = hWall + ridgeH; // 18
+
+  // ---- dominant crow-stepped gable facade at the +x end: full-width, standing proud of the roof and
+  // well in front of the tower, so it is always the closest/largest thing to a front-on camera. ----
+  const gx = W / 2 + 1.8;
+  const stepD = [D * 0.92, D * 0.68, D * 0.46, D * 0.26];
+  const stepH = [4.6, 4.0, 3.6, 3.2];
+  let sy = y + hWall - 1.5;
+  for (let i = 0; i < stepD.length; i++) {
+    const [px, pz] = off(gx, 0);
+    b.push(skin, at(box(3.6, stepH[i], stepD[i], FACADE_TILE, wallTint), px, sy + stepH[i] / 2, pz, yaw));
+    b.push('concrete_dark', at(box(4.2, 0.55, stepD[i] + 0.7, 3, TIMBER_FRAME), px, sy + stepH[i] + 0.28, pz, yaw));
+    sy += stepH[i] + 0.28;
+  }
+  {
+    const [px, pz] = off(gx, 0);
+    b.push(skin, at(gable(3.6, 3.6, stepD[stepD.length - 1] * 0.72, 3, wallTint), px, sy, pz, yaw + Math.PI / 2));
+  }
+  // gable apex now ~11 m above the roof ridge — the tallest thing in frame until the tower behind it.
+
+  // ---- slender clock tower, set well back from the gable so it reads as a secondary element rising
+  // through the roof, not a mass fused with the hall. ----
+  const towerSize = 8.5, towerH = 24;
+  const [tx, tz] = off(W / 2 - 8, 0);
+  b.push(skin, at(box(towerSize, towerH, towerSize, FACADE_TILE, wallTint), tx, y + towerH / 2, tz, yaw));
+  // a string-course band just clear of the roofline, so the shaft reads as a tower, not a slab
+  b.push('concrete_dark', at(box(towerSize + 0.5, 0.5, towerSize + 0.5, 3, TIMBER_FRAME), tx, y + ridgeTop + 0.6, tz, yaw));
+  // clock faces on all four sides of the shaft, large and pale, well clear of the roofline — two
+  // v1 bugs fixed here: (1) 'lamp_glow' stays near-black by day (its base colour is a dark glass,
+  // only the emissive lights at night) — 'markings' is white-based, so the vertex tint IS the visible
+  // colour at any hour; (2) a disc built with rotateX(Math.PI/2) then at(..., yaw) ends up facing the
+  // local +Z world direction regardless of where it's positioned, so v1's single disc (positioned on
+  // the +X face) was actually oriented edge-on to a front-on camera — invisible from the most likely
+  // viewing angle. Placing one correctly-oriented disc per side (front/back/left/right) removes any
+  // dependency on which way the camera happens to be looking.
+  const clockY = y + ridgeTop + 3.5, clockR = towerSize / 2 + 0.18;
+  const clockFaces = [
+    { lx: 1, lz: 0, boxRy: 0, axis: 'z', ang: -Math.PI / 2 },
+    { lx: -1, lz: 0, boxRy: Math.PI, axis: 'z', ang: Math.PI / 2 },
+    { lx: 0, lz: 1, boxRy: -Math.PI / 2, axis: 'x', ang: Math.PI / 2 },
+    { lx: 0, lz: -1, boxRy: Math.PI / 2, axis: 'x', ang: -Math.PI / 2 },
+  ];
+  for (const f of clockFaces) {
+    const [fx, fz] = off(W / 2 - 8 + f.lx * clockR, f.lz * clockR);
+    b.push('concrete_dark', at(box(0.3, 5.4, 5.4, 3, TIMBER_FRAME), fx, clockY, fz, yaw + f.boxRy));
+    // Two discs, normals mirrored front/back: FrontSide-only materials cull whichever one points the
+    // "wrong" way, so this is cheap insurance against a sign error in the rotateX/rotateZ pre-rotation
+    // above rather than trusting a single derived orientation to be right from every approach angle.
+    for (const mirror of [1, -1]) {
+      const face = cyl(2.2, 2.2, 0.32, 20, 2, lin('#ece6d6'));
+      if (f.axis === 'z') face.rotateZ(f.ang * mirror); else face.rotateX(f.ang * mirror);
+      b.push('markings', at(face, fx, clockY, fz, yaw));
+    }
+  }
+  // parapet cornice at the top of the shaft — a clear tower-to-spire transition instead of a bare cone
+  // dropped straight onto the wall.
+  const corniceY = towerH;
+  b.push('concrete_dark', at(box(towerSize + 1.4, 0.8, towerSize + 1.4, 3, TIMBER_FRAME), tx, y + corniceY, tz, yaw));
+  // steep pyramidal spire — a square (4-segment) cone rotated 45° to sit flush on the square tower —
+  // sized to roughly a tower-width so it reads as an integrated cap, not an oversized witch's hat.
+  const spireH = towerSize * 1.15;
+  const spireBase = y + corniceY + 0.4;
+  b.push('concrete_dark', at(cyl(0.25, towerSize * 0.64, spireH, 4, 3, roofTint), tx, spireBase + spireH / 2, tz, yaw + Math.PI / 4));
+  b.push('metal', at(cyl(0.12, 0.34, 2.4, 8, 2, STEEL), tx, spireBase + spireH + 1.2, tz, yaw));
+  b.push('neon', at(box(0.4, 0.4, 0.4, 1, RED), tx, spireBase + spireH + 2.5, tz, yaw));
+  void rng;
+}
+
+/**
+ * German brick-Gothic church (Backstein): deep clinker-brick nave and tower, buttresses, and a single
+ * steep, slender spire — cityStyle='german' replacement for cathedral(). Reuses cathedral()'s
+ * nave/transept/buttress/tower construction but recut narrower and taller with lancet windows in
+ * place of the rose window, per North German brick-Gothic proportions.
+ */
+function germanChurch(b, rng, x, y, z, yaw) {
+  const L = 56, Wn = 17, hWall = 19;
+  const brick = rng.pick(GERMAN_BRICK_TINTS);
+  const brickDark = GERMAN_BRICK_TINTS[GERMAN_BRICK_TINTS.length - 1];
+  const roofTint = rng.pick(GERMAN_ROOF_TINTS);
+  const off = (lx, lz) => [x + lx * Math.cos(yaw) + lz * Math.sin(yaw), z - lx * Math.sin(yaw) + lz * Math.cos(yaw)];
+
+  b.push('concrete', at(box(L + 6, 0.8, Wn + 12, 3, STONE), x, y + 0.4, z, yaw));
+  b.push('brick', at(box(L, hWall, Wn, 4, brick), x, y + hWall / 2, z, yaw));
+  b.push('concrete_dark', at(gable(L, 17, Wn + 1.2, 3, roofTint), x, y + hWall, z, yaw));
+  // shallow transept
+  b.push('brick', at(box(16, hWall, Wn + 14, 4, brick), x, y + hWall / 2, z, yaw));
+  b.push('concrete_dark', at(gable(Wn + 14, 11, 16, 3, roofTint), x, y + hWall, z, yaw + Math.PI / 2));
+  // buttresses along the nave
+  for (let i = -3; i <= 3; i++) {
+    for (const s of [-1, 1]) {
+      if (Math.abs(i) <= 1) continue;
+      const [dx, dz] = off(i * 8, (Wn / 2 + 1.0) * s);
+      b.push('brick', at(box(1.9, hWall * 0.9, 3.0, 2.5, brickDark), dx, y + hWall * 0.45, dz, yaw));
+    }
+  }
+  // tall, narrow single west tower — steeper and slimmer than cathedral()'s
+  const towerW = 12, towerH = 46;
+  const [tx, tz] = off(L / 2 + 6, 0);
+  b.push('brick', at(box(towerW, towerH, towerW, 4, brick), tx, y + towerH / 2, tz, yaw));
+  b.push('concrete_dark', at(box(towerW + 1.2, 0.7, towerW + 1.2, 3, TIMBER_FRAME), tx, y + towerH - 0.4, tz, yaw));
+  // twin lancet windows in place of the cathedral's round rose window
+  for (const s of [-1, 1]) {
+    const [wx, wz] = off(L / 2 + 6 + towerW / 2 + 0.2, 2.4 * s);
+    b.push('window_lit', at(box(1.6, 8.0, 0.4, 2, lin('#20242a')), wx, y + towerH * 0.62, wz, yaw));
+  }
+  // steep octagonal-ish spire (thin cone) — noticeably more pointed than cathedral()'s
+  b.push('concrete_dark', at(cyl(0.25, towerW * 0.62, 36, 8, 4, roofTint), tx, y + towerH + 18, tz, yaw));
+  b.push('metal', at(cyl(0.15, 0.35, 4, 8, 2, STEEL), tx, y + towerH + 38, tz, yaw));
+  // finial cross
+  b.push('metal', at(box(2.0, 0.25, 0.25, 1, STEEL), tx, y + towerH + 39.6, tz, yaw));
+  b.push('metal', at(box(0.25, 1.2, 0.25, 1, STEEL), tx, y + towerH + 40.2, tz, yaw));
+  // west portal
+  const [dxp, dzp] = off(L / 2 + 0.2, 0);
+  b.push('window_lit', at(box(3.0, 6.0, 0.4, 2, lin('#20242a')), dxp, y + 10, dzp, yaw));
   void rng;
 }
 
