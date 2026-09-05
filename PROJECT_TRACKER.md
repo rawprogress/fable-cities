@@ -90,6 +90,26 @@ while, especially right now.
 
 ## Recent context
 
+### 2026-09-05 (`hash2()` commutativity footgun tightened — TEST-3)
+Erik asked for a dedicated look at `hash2()`'s commutativity, flagged (not
+fixed) by `TEST-1`'s tests: `hash2(a, b) === hash2(b, a)` for every integer
+pair, because both args only ever combine via XOR before the one asymmetric
+`imul` step. Re-verified by reading `src/shared/random.js` and grepping
+every `hash2(` call site in `src/` — confirmed no live bug (every call site
+uses a fixed argument order; the two spots needing real x/z asymmetry,
+`GroundControl.js` and `Vegetation.js`, already get it by multiplying x/z by
+different large primes before calling `hash2`, not from `hash2` itself).
+**Decided to tighten, not just document** — `hash2()` now runs `a` through
+its own `imul` pass before folding in `b`, so the two arguments play
+different roles (order matters for effectively all pairs now, verified
+numerically). Updated `tests/unit/random.test.js`'s old "is commutative"
+test to an "is order-sensitive" one. Full pre-flight green: lint (0 errors,
+pre-existing warnings only), `test:unit` (82/82), `build`, `check` (smoke
+test, 0 console errors). Noted in `BACKLOG.md` (`TEST-3`) that this changes
+`hash2`'s numeric output, so procedural generation for a given `?seed`
+differs from pre-fix builds — no documented contract promises cross-version
+seed stability, so this isn't a breaking change to any stated guarantee.
+
 ### 2026-09-05 (Unit tests shipped — TEST-1; INFRA-4 confirmed already done)
 Asked to execute `INFRA-4` and `TEST-1`. Re-read this tracker first and found
 `INFRA-4` (ESLint) had already shipped 2026-09-04 in a prior session — only

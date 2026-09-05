@@ -22,11 +22,16 @@ export function makeRng(seed) {
   return rng;
 }
 
+// `a` is pre-mixed with its own imul pass before `b` is folded in, so the two
+// arguments play different roles and hash2(a, b) !== hash2(b, a) in general.
+// (A prior version XORed both inputs together before the first imul, which
+// made the result depend only on `a ^ b` — order never mattered. No call site
+// relied on that, but it was a footgun for a future one that assumes order
+// matters. See tests/unit/random.test.js.)
 export function hash2(a, b) {
-  let h = (a | 0) ^ 0x9e3779b9;
-  h = Math.imul(h ^ (b | 0), 0x85ebca6b);
-  h ^= h >>> 13;
-  h = Math.imul(h, 0xc2b2ae35);
+  let h = Math.imul((a | 0) ^ 0x9e3779b9, 0x85ebca6b);
+  h ^= b | 0;
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
   h ^= h >>> 16;
   return h >>> 0;
 }
