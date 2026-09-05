@@ -61,6 +61,8 @@ export class World {
     this.traffic = { api: null, vehicles: 0, pedestrians: 0 };
     /** City services (power, water, etc.) — simulation module. */
     this.services = { api: null, list: [], types: null, version: 0 };
+    /** Save/load of city state (FUNC-3) — persistence module. */
+    this.persistence = { api: null };
 
     /** Economy & city statistics — simulation module. */
     this.economy = {

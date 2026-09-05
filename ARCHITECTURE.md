@@ -16,7 +16,7 @@ tools/**                                       verification tooling (shot.mjs, c
 docs/requests/<module>.md                      if you need a change in core, write it here (what + why). Do not edit core.
 ```
 
-Modules (init order): `terrain → environment → roads → zoning → buildings → props → traffic → effects → simulation → tools → ui → audio`, then `demo`.
+Modules (init order): `terrain → environment → roads → zoning → buildings → props → traffic → effects → simulation → persistence → tools → ui → audio`, then `demo`.
 
 ## 2. Module interface
 
@@ -74,6 +74,7 @@ A module that throws at import/init is isolated (recorded in `window.__game.modu
 | `env` | environment | sun/sky/fog/weather/wind/nightFactor (also calls `engine.setSun/setHemisphere/setFog/setEnvironment/setExposure`) |
 | `tool` | ui / tools | `active` ('select','road','zone','bulldoze','service',…), `options` |
 | `selection` | tools | selected entity `{ kind:'building'|'road'|'lot', id }` |
+| `persistence` | persistence | `api:{ save(), hasSave(), clear() }` — see §5c |
 
 ## 5. Public module APIs
 
@@ -126,10 +127,14 @@ The game boots into one of two worlds, chosen by the player before anything is g
 player's seed has to reach the terrain generator. Its `init()` is therefore a no-op. Contract:
 
 ```js
-showStartScreen(ctx) -> Promise<{ mode:'new'|'demo', seed:number, cityName:string, quality?:string, cityStyle?:string }>
+showStartScreen(ctx, opts?) -> Promise<{ mode:'new'|'demo'|'continue', seed:number, cityName:string, quality?:string, cityStyle?:string }>
 setProgress(fraction, text)   // optional, mirrors the core loading bar while modules initialise
 hide()
 ```
+
+`opts.saveMeta` (from `persistence.readSaveMeta()`, §5c) offers a third `continue` choice when a save
+exists. For `continue`, `main.js` re-derives `seed`/`cityName`/`cityStyle` from the save itself rather
+than trusting the resolved choice's fields (the form still shows whatever the player was last typing).
 
 Core applies the result before initialising modules: it sets `config.seed`, `world.seed`, a fresh
 `world.rng`, `world.economy.cityName`, `config.cityStyle` / `world.cityStyle` and `config.demo`, then
@@ -152,6 +157,40 @@ present — so every screenshot, showcase and check URL in §7 keeps working unc
 
 A module that must behave differently in an empty world reads `world.buildings.list.length === 0` or listens
 for `game:start`; it must not assume a demo city exists.
+
+## 5c. Persistence (save/load)
+
+Each stateful module (roads, zoning, buildings, simulation) exposes `serialize()` / `deserialize(data)`
+on its own public API (`world.<name>.api`), owned and implemented entirely inside that module's own
+folder — the same ownership rule as everything else in §1. `src/modules/persistence/index.js`
+coordinates saving/loading through those public APIs only; it never reaches into another module's
+internals. It is imported directly by `src/main.js`, the same way `menu/index.js` is (see its own file
+header for why), rather than participating in the normal per-module `init(ctx)` hook for the load path.
+
+```js
+roads.api.serialize()      -> { ops:[...] }              // build()/remove() call log — replaying it
+roads.api.deserialize(d)                                  // against an empty network reproduces the
+                                                            // same nodes/segments (same ids too)
+zones.api.serialize()      -> { cells:[{cx,cz,type}] }    // only the painted cells — the grid itself
+zones.api.deserialize(d)                                   // is derived from roads (see zoning header)
+buildings.api.serialize()  -> [{x,z,type,level,seed,state,progress,age,builtAt}]  // addressed by
+buildings.api.deserialize(list)                                                   // position, not id
+simulation.api.serialize() -> { time, economy, services:[...] }
+simulation.api.deserialize(d)
+```
+
+Buildings and simulation's economy occupancy are matched back to their NEW building after a reload by
+world position, not by `id`/`lotId` — both are reassigned every session (buildings get a fresh
+incrementing id; lot ids are re-minted by every zoning rebuild). This only works because roads → zones
+→ buildings → simulation are restored in that order, each depending on the previous one's public state
+(see the load order documented in `persistence/index.js`).
+
+Save format (localStorage key `fable.save.v1`, versioned):
+`{ version, savedAt, meta:{ seed, cityName, cityStyle, population }, roads, zones, buildings, simulation }`.
+A version mismatch or corrupt entry is treated as "no save" — it must never block booting into a fresh
+city (§5b's `new`/`demo` modes are unaffected either way). The start screen offers a third `continue`
+mode when a save exists (`showStartScreen(ctx, { saveMeta })`); the player can also save at any time
+with Ctrl/Cmd+S (wired by persistence's own `init(ctx)`, independent of the load path above).
 
 ## 6. Events
 

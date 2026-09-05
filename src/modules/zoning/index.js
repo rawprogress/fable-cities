@@ -162,6 +162,31 @@ export async function init(ctx) {
     setOpacity(v) { overlay.setOpacity(v); },
     clear() { const changed = grid.clear(); return afterPaint(changed, 'clear'); },
     refresh() { grid.dirty = true; rebuildFromRoads('refresh'); },
+    /**
+     * Persistence (FUNC-3): the zoning grid is entirely DERIVED from the road network (see header) —
+     * the only player state on top of it is which cells got painted. Cells are addressed by absolute
+     * grid index (cx,cz), not by lot id (lot ids are re-minted every rebuild), so this stays valid as
+     * long as roads are restored first (see zoning/index.js's own `roads:changed` handling above).
+     */
+    serialize() {
+      grid.ensure();
+      const cells = [];
+      for (const c of grid.cells) if (c.type) cells.push({ cx: c.cx, cz: c.cz, type: ZONE_BY_INDEX[c.type].id });
+      return { cells };
+    },
+    /** Replay painted cells from serialize(). Call after roads are restored so the grid has frames to paint onto. */
+    deserialize(data) {
+      if (!data || !Array.isArray(data.cells) || !data.cells.length) return;
+      grid.ensure();
+      const byType = new Map();
+      for (const c of data.cells) {
+        if (!c || !c.type) continue;
+        let arr = byType.get(c.type);
+        if (!arr) byType.set(c.type, (arr = []));
+        arr.push({ cx: c.cx, cz: c.cz });
+      }
+      for (const [type, cellList] of byType) afterPaint(grid.paintCells(cellList, type), 'load');
+    },
     stats() { return { ...grid.stats, drawn: overlay.visible ? 1 : 0, version: world.zones.version, frames: grid.frames.length, ground: ground ? ground.stats : null }; },
     /** Per-zone ground treatment (paving / aprons / yards / lawn). Visible independently of the overlay. */
     setGroundVisible(v) { if (ground) ground.setVisible(!!v); },

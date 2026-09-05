@@ -18,6 +18,17 @@ let materials = null;
 let ctxRef = null;
 const offs = [];
 
+/**
+ * Persistence (FUNC-3): an ordered log of every mutation that went through the public API. Reusing
+ * `network.build()` / `network.remove()` verbatim, in the same order, against a freshly-initialised
+ * (empty) network is what a fresh page load already gives us — so replaying the log deterministically
+ * reproduces the exact same nodes/segments (same ids too, since nothing else touches the id counters),
+ * which is what lets `zones`/`buildings` saves reference `roadSegmentId`/positions unambiguously.
+ * This is far simpler and safer than trying to serialize the derived graph (curves, junction fans,
+ * dense sample points) and is owned entirely here — RoadNetwork.js is untouched.
+ */
+let opLog = [];
+
 // info-view state
 let infoView = null;
 let selectedRoad = null;
@@ -35,8 +46,18 @@ export async function init(ctx) {
 
   world.roads.api = {
     types: publicTypes(),
-    build: (points, typeId = 'local', opts = {}) => network.build(points, typeId, opts),
-    remove: (segmentId) => network.remove(segmentId),
+    build: (points, typeId = 'local', opts = {}) => {
+      const result = network.build(points, typeId, opts);
+      if (result.segments.length) {
+        opLog.push({ op: 'build', points: points.map((p) => ({ x: +p.x || 0, z: +p.z || 0 })), typeId, opts: { curve: opts.curve || 'straight' } });
+      }
+      return result;
+    },
+    remove: (segmentId) => {
+      const ok = network.remove(segmentId);
+      if (ok) opLog.push({ op: 'remove', segmentId });
+      return ok;
+    },
     snap: (x, z, radius = 8) => network.snap(x, z, radius),
     nearest: (x, z, maxDist = 30) => network.nearest(x, z, maxDist),
     sampleEdge: (segmentId, t, side = 1) => network.sampleEdge(segmentId, t, side),
@@ -48,7 +69,19 @@ export async function init(ctx) {
     getSegment: (id) => network.segments.get(id) || null,
     getNode: (id) => network.nodes.get(id) || null,
     heightAt: (segmentId, s) => { const seg = network.segments.get(segmentId); return seg ? network.heightAt(seg, s) : null; },
-    clear: () => network.clear(),
+    clear: () => { network.clear(); opLog = []; },
+    /** Persistence (FUNC-3): the mutation log described above. */
+    serialize: () => ({ ops: opLog.slice() }),
+    /** Replay a log from serialize() into a network that must still be empty (fresh init). */
+    deserialize: (data) => {
+      if (!data || !Array.isArray(data.ops) || !data.ops.length) return;
+      for (const o of data.ops) {
+        if (!o) continue;
+        if (o.op === 'build' && Array.isArray(o.points)) network.build(o.points, o.typeId, o.opts || {});
+        else if (o.op === 'remove' && o.segmentId != null) network.remove(o.segmentId);
+      }
+      opLog = data.ops.slice(); // keep full history so a later save can still be replayed from empty
+    },
     flush: () => renderer.flush(),
     rebuild: () => { network.refreshAll(); renderer.flush(); },
     conformAll: () => network._conformTerrainFor([...network.segments.keys()], [...network.nodes.keys()]),
@@ -111,4 +144,5 @@ export function dispose() {
   if (renderer) renderer.dispose();
   if (materials) materials.dispose();
   network = renderer = materials = null;
+  opLog = [];
 }

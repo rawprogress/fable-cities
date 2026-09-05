@@ -30,16 +30,18 @@ function idmAccel(v, v0, gap, dv, aMax) {
   return aMax * (free - inter);
 }
 
-// cityStyle-keyed traffic mix (FUNC-1): one memoized table per world.cityStyle rather than a
-// single module-level constant, so a Chinese city's spawn weights (heavier two-wheeler share, see
-// VehicleModels.js's STYLE_VEHICLE_WEIGHTS) differ from an American/German one's. A style with no
-// entry in STYLE_VEHICLE_WEIGHTS falls back to every id's flat VEHICLE_SPECS[id].weight, which is
-// exactly the previous style-agnostic behaviour.
+// cityStyle-keyed traffic mix: one memoized table per world.cityStyle rather than a single
+// module-level constant, so a Chinese city's spawn weights (heavier two-wheeler share) and a
+// German one's (more hatchbacks/wagons, fewer pickups/large SUVs) both differ from the American
+// default. STYLE_VEHICLE_WEIGHTS (VehicleModels.js) is the single shared table — a style with no
+// entry there falls back to every id's flat VEHICLE_SPECS[id].weight, exactly the previous
+// style-agnostic behaviour, and unlisted styles all share one 'default' cache entry.
 const TYPE_TABLES = new Map();
-function typeTable(style) {
-  let tbl = TYPE_TABLES.get(style);
+function typeTable(cityStyle) {
+  const key = cityStyle && STYLE_VEHICLE_WEIGHTS[cityStyle] ? cityStyle : 'default';
+  let tbl = TYPE_TABLES.get(key);
   if (tbl) return tbl;
-  const overrides = STYLE_VEHICLE_WEIGHTS[style];
+  const overrides = STYLE_VEHICLE_WEIGHTS[key];
   let sum = 0;
   tbl = VEHICLE_IDS.map((id) => {
     const w = overrides && overrides[id] != null ? overrides[id] : VEHICLE_SPECS[id].weight;
@@ -47,7 +49,7 @@ function typeTable(style) {
     return { id, cum: sum };
   });
   tbl.total = sum;
-  TYPE_TABLES.set(style, tbl);
+  TYPE_TABLES.set(key, tbl);
   return tbl;
 }
 
@@ -144,7 +146,7 @@ export class TrafficSim {
 
   // ------------------------------------------------------------------ spawning
   _pickType() {
-    const tbl = typeTable(this.world.cityStyle);
+    const tbl = typeTable(this.world && this.world.cityStyle);
     const r = this.rng() * tbl.total;
     for (const t of tbl) if (r <= t.cum) return t.id;
     return tbl[0].id;

@@ -223,6 +223,7 @@ export function dispose() {
   hud.toolbar?.dispose();
   hud.settings?.dispose();
   hud.onboarding?.dispose();
+  hud.shortcuts?.dispose();
   hud.root.remove();
   hud = null;
 }

@@ -9,22 +9,23 @@ stack).
 A browser-based city builder in Three.js + Vite, plain ES modules (no
 TypeScript) — a fork of `rawprogress/fable-cities` (MIT). The player either
 grows an empty seeded map or watches a scripted demo city. Has a
-`cityStyle` mechanism (`american` default) that lets building recipes vary
-by architectural style — see `ARCHITECTURE.md` §5. `german` is complete
-across all six zone types (`res-low`, `res-high`, `com-low`, `com-high`,
-`office`, `ind`). `chinese` (`FUNC-1`) covers `res-low`/`res-high`/`com-low`/
+`cityStyle` mechanism (`american` default) that lets building recipes AND
+the traffic mix vary by architectural style — see `ARCHITECTURE.md` §5.
+`german` is complete across all six zone types (`res-low`, `res-high`,
+`com-low`, `com-high`, `office`, `ind`) plus a German-skewed vehicle mix
+(`UX-2`). `chinese` (`FUNC-1`) covers `res-low`/`res-high`/`com-low`/
 `com-high` (point-tower massing, pale tile + glass curtain, AC units,
 recessed balconies), a pagoda/paifang/temple landmark pass, and a
 scooter-heavy traffic mix confirmed live (~47% of a Chinese demo city's
-vehicles vs ~10% American) — `office`/`ind` still fall back to American, and
-the demo city's *parked* (static) vehicles aren't wired to the new
-`cityStyle` param on `addParkedCar` yet, only moving traffic is.
+vehicles vs ~10% American, moving AND parked) — `office`/`ind` still fall
+back to American for both styles.
 
 ## Stack
 
 Vite 8 + Three.js r185 + vanilla JS, Node >=20.19. A Puppeteer-driven smoke
-test (`tools/check.mjs`) is the only automated check today — no linter, no
-unit tests, no CI yet (backlogged: `INFRA-4`, `TEST-1`, `TEST-2`, `INFRA-5`).
+test (`tools/check.mjs`) plus ESLint 9 (flat config, `npm run lint`,
+`INFRA-4` shipped) are the automated checks today — no unit tests, no CI yet
+(backlogged: `TEST-1`, `TEST-2`, `INFRA-5`).
 
 ## Test counts
 
@@ -33,28 +34,31 @@ None yet. `TEST-1` (unit tests, Vitest) and `TEST-2` (formalize
 
 ## Pre-ship checklist
 
-See `AGENTS.md` §Pre-flight — today's real gate is `npm run build` +
-`npm run check`, both green, plus a `BACKLOG.md`/tracker update.
+See `AGENTS.md` §Pre-flight — today's real gate is `npm run lint` (config
+must not error; warnings are fine, not yet a hard gate) + `npm run build` +
+`npm run check`, all green, plus a `BACKLOG.md`/tracker update.
 
 ## Open backlog (summary)
 
-24 open items, nothing in progress. Full detail and IDs in `BACKLOG.md` —
-this summary was last refreshed 2026-09-04 after the QA-review pass added
-`FUNC-3`/`FUNC-4`, `UX-3`, and new 🐞 Bugs / 🔒 Security sections; re-check
-the actual counts there before trusting this paragraph if it's been a
-while.
+14 open items, nothing in progress. Full detail and IDs in `BACKLOG.md` —
+this summary was last refreshed 2026-09-05 after `FUNC-1` (Chinese style)
+and `UX-2` (German vehicle mix) shipped (see Recent context below);
+re-check the actual counts there before trusting this paragraph if it's
+been a while.
 
-- 🎯 Functionality: `FUNC-1` (Chinese style), `FUNC-2` (historic-era toggle —
-  flagged as needing its own scoping pass), `FUNC-3` (no save/load),
-  `FUNC-4` (no bankruptcy consequence)
-- 🎨 UI/UX: `UX-1` (German landmarks), `UX-2` (German vehicle mix), `UX-3`
-  (modal focus trap)
+- 🎯 Functionality: `FUNC-2` (historic-era toggle — flagged as needing its
+  own scoping pass), `FUNC-4` (no bankruptcy consequence). `FUNC-1`
+  (Chinese style) and `FUNC-3` (save/load) shipped 2026-09-05.
+- 🎨 UI/UX: `UX-1` (German landmarks), `UX-3` (modal focus trap). `UX-2`
+  (German vehicle mix) shipped 2026-09-05.
 - 🧪 Testing: `TEST-1` (unit tests), `TEST-2` (formalize e2e smoke test)
-- ⚙️ Infrastructure: `INFRA-1` (rename/fork) plus `INFRA-4`–`INFRA-8` — the
-  parity-with-Compass PM/quality initiative. `INFRA-2`/`INFRA-3` (this file
-  and `AGENTS.md`) already shipped.
-- 🐞 Bugs / 🔒 Security: several items from the same QA-review pass — see
-  `BACKLOG.md` directly, not summarized here yet.
+- ⚙️ Infrastructure: `INFRA-1` (rename/fork), `INFRA-5`–`INFRA-9` — the
+  parity-with-Compass PM/quality initiative plus the stale-homepage-link
+  finding. `INFRA-2`/`INFRA-3`/`INFRA-4` (tracker, `AGENTS.md`, ESLint)
+  already shipped.
+- 🐞 Bugs: none open — `BUG-1` through `BUG-7` all shipped 2026-09-04.
+- 🔒 Security: `SEC-2` (`html:` escape-hatch footgun) open; `SEC-1`
+  (unclamped `?map=`) shipped 2026-09-04.
 
 ## Known pitfalls
 
@@ -122,11 +126,25 @@ BUG-3/BUG-4/BUG-5/BUG-6/SEC-1 merges landed).
   separate one, so touched them rather than shipping an inert table.
   Verified live via `world.traffic.list` histogram: `?style=chinese` → 424/
   900 (47%) scooters; `?style=american` → 94/900 (10%). `src/demo/cars.js`
-  (static parked vehicles) got the same style-keyed mechanism
-  (`addParkedCar(..., style)`), but its callers (`DistrictGround.js`,
-  `Infrastructure.js`) are **not** updated to pass `world.cityStyle`
-  through — out of this item's named-file scope, left as a ~15 min
-  follow-up in `BACKLOG.md`.
+  (static parked vehicles) got the same style-keyed mechanism.
+
+**Merge with `UX-2`:** `git fetch`/`git merge main` right before this
+session's final commit pulled in `UX-2` (German vehicle mix), landed by a
+concurrent session while this one was in progress — it modified the exact
+same three files (`VehicleModels.js`, `TrafficSim.js`, `cars.js`) via an
+independently-built, near-identical mechanism (a `cityStyle`-keyed
+weight/silhouette table). Resolved by merging both into one shared
+`STYLE_VEHICLE_WEIGHTS` table (now holding `chinese` and `german` entries)
+and one `addParkedCar(..., cityStyle)` that does the scooter-share check
+first, then applies German's hatch-heavy/van-light split to whatever falls
+through — rather than keeping two parallel per-style mechanisms. This also
+retroactively closed what would otherwise have been this item's one open
+gap: `UX-2`'s own commit had *already* wired `world.cityStyle` through both
+`addParkedCar` call sites (`DistrictGround.js`, `Infrastructure.js`), so
+FUNC-1's parked-vehicle styling works with no further changes. Also found
+and fixed while merging: `UX-2` shipped straight to `main` without ever
+touching `BACKLOG.md`/this tracker (still showed `[ ] UX-2` open) —
+corrected in the same commit.
 
 **Verification:** `npm run build` clean; `tools/check.mjs` against
 `?style=chinese`, `?style=german` and the American default all exit 0 with
@@ -136,15 +154,142 @@ paifang gate, the temple courtyard, and AC units/recessed balconies
 up close — one screenshot round caught the paifang/pagoda overlap and the
 brick-material bug above before they shipped.
 
-**Left for next session / FUNC-2:** the two `addParkedCar` call sites
-above; Chinese `office`/`ind` recipes if that scope is revisited; and per
-the original dispatching brief, `FUNC-2` (Chinese colonial-era variant)
-should know the modern `'chinese'` key is a **flat string key** in
-`GENERATORS`/`VEHICLE_SPECS`/`STYLE_VEHICLE_WEIGHTS` (not nested under a
-shared "chinese" namespace with era as a second level) — so a colonial
-variant will need either a new flat key (e.g. `'chinese-colonial'`) or the
-nested-key redesign `FUNC-2`'s own backlog text already flags as an open
-question.
+**Left for next session / FUNC-2:** Chinese `office`/`ind` recipes if that
+scope is revisited; and per the original dispatching brief, `FUNC-2`
+(Chinese colonial-era variant) should know the modern `'chinese'` key is a
+**flat string key** in `GENERATORS`/`VEHICLE_SPECS`/`STYLE_VEHICLE_WEIGHTS`
+(not nested under a shared "chinese" namespace with era as a second level)
+— so a colonial variant will need either a new flat key (e.g.
+`'chinese-colonial'`) or the nested-key redesign `FUNC-2`'s own backlog
+text already flags as an open question.
+
+### 2026-09-05 (Save/load shipped — FUNC-3)
+Added `serialize()`/`deserialize(data)` to roads/zones/buildings/simulation's
+own public APIs (owned in each module's own folder, per `ARCHITECTURE.md`
+§1-2 — new §5c documents the contract) plus a new `src/modules/persistence/`
+module that coordinates saving/loading purely through those public APIs and
+writes a versioned save to `localStorage` (`fable.save.v1`). Key design
+decisions, in case a future session needs to extend this:
+
+- **Roads persist as an operation log** (`build()`/`remove()` calls, in
+  order), replayed against an empty network on load — not a serialized
+  graph. Replaying the same deterministic algorithm from empty reproduces
+  identical nodes/segments (ids included), which is far simpler and safer
+  than trying to serialize curves/junction fans/dense sample points.
+- **Zones/buildings are addressed by position, not id.** Zone lot ids are
+  re-minted on every grid rebuild and building ids are reassigned on every
+  respawn, so neither survives a reload. Zones save the painted
+  `{cx,cz,type}` cells (absolute grid coords, stable); buildings save
+  `{x,z,type,level,seed,state,progress,age,builtAt}` and are matched back to
+  a lot via `zones.api.lotAt(x,z)` after zones are restored.
+- **Economy occupancy is restored by position-matching too**, in
+  `economy.js`'s own new `serialize()`/`deserialize()` — without this,
+  population/jobs would silently drop to 0 after a load and re-settle from
+  scratch over the next real-time hours (the per-building occupancy map is
+  keyed by building id internally). An immediate snapshot recompute avoids
+  even a one-frame flash of 0 population.
+- **Load order matters and is enforced by `persistence/index.js`'s
+  `loadCity()`**: roads → zones → buildings → simulation. Each step depends
+  on public state the previous step just restored.
+- **The start screen gained a third "Continue" choice** (`showStartScreen`
+  now takes `opts.saveMeta`), shown only when a save exists; `main.js`
+  re-derives seed/cityName/cityStyle from the save itself, not the form.
+  Manual save is Ctrl/Cmd+S (wired in `persistence/index.js`'s own
+  `init(ctx)`, independent of the load path), listed in the F1 shortcuts
+  panel.
+- **Verified with an ad-hoc Puppeteer script** (not checked in): saved the
+  demo city, loaded it into a fresh empty page with the same seed. Roads
+  and services round-tripped exactly (311/311 segments, 23/23 services),
+  money exactly, population within ~2% (settles fully within the next
+  simulated game hour), zoned cells/buildings within ~1% (520/525 lots,
+  518/524 buildings) — a small, pre-existing sensitivity in the zoning
+  grid's corner conflict-resolution to incremental-vs-single-pass rebuild
+  history, not something this change could reasonably fix without touching
+  `ZoneGrid.js`'s tuned algorithm. Zero console errors throughout.
+- **Known follow-up, not blocking:** the ~1% zone/building gap above. If
+  ever worth chasing, it would need `ZoneGrid.rebuild()`'s frame conflict
+  resolution made invariant to how many times it's been called (single
+  full rebuild vs many incremental ones) — out of scope for this item's
+  "first working version" ask.
+
+### 2026-09-04 (ESLint shipped — INFRA-4)
+Added ESLint 9 (flat config, `eslint.config.js`) and `npm run lint`
+(`eslint src tools`). Deviated from the backlog item's literal wording:
+inlined `baseIgnores`/`jsRules` from the workspace's shared
+`eslint.config.base.mjs` verbatim (with an explanatory comment) instead of a
+live relative import, matching how `aetherlink` and `compass` actually do
+it — a live cross-repo import breaks on a standalone checkout, and would
+have resolved to the wrong path from inside this worktree's own nested
+`.claude/worktrees/**` location anyway. `src/**/*.js` gets the shared rules
+as-is; `tools/**/*.mjs` gets its own block without the `no-console`
+restriction since those are CLI scripts. First run: 121 warnings, 0 errors,
+across ~40 files (mostly pre-existing `catch (_) {}` and unused destructured
+args) — left for a future pass, not a blocking gate yet.
+
+Hit the same `EnterWorktree` stale-base-ref pitfall documented below/in
+`AGENTS.md` firsthand this session: the assigned worktree had silently
+branched from the fork's very first commit (the merge-base with `main`),
+missing all 44 commits since — including `AGENTS.md`, `BACKLOG.md`, and the
+entire German-cityStyle work. Fixed by stashing the in-progress
+`package.json`/`eslint.config.js` changes, `git reset --hard main`, and
+popping the stash back (one `package-lock.json` merge conflict, resolved by
+regenerating it with `npm install` rather than hand-merging). Worth a
+structural fix (`worktree.baseRef: head`, or always branching explicitly
+per `AGENTS.md`) so the next session doesn't hit it a third time.
+
+### 2026-09-04 (BUG-1 through BUG-7 + SEC-1 shipped — 8 parallel background agents)
+Executed the full QA-review bug/security punch list in one pass: 8 fixes
+(`BUG-1`–`BUG-7`, `SEC-1`) run as parallel Claude Code background agents,
+each in the Agent tool's own isolated `worktree` (branched from the same
+merge-base commit, an ancestor of local `main`), each running its own
+`npm run build` + `npm run check` (on its own port, 5181-5188) before
+committing locally. Merged all 8 branches into `main` sequentially
+(`git merge --no-ff`, verifying each commit's actual file scope via `git
+show --stat` before merging — several agents' raw `git diff main <branch>`
+looked huge because of divergence unrelated to their own commit, so scope
+was checked via the single new commit, not the branch-vs-main diff),
+rebuilding after each. Two merges touching the same file
+(`buildings/index.js`, from `BUG-1` and `BUG-5`) auto-merged cleanly with
+no conflicts. Full `npm run build` + `npm run check` passed on `main` after
+all 8 merges — 0 console errors, 0 failed modules, population/building/
+vehicle counts unchanged from a plain run. Worktrees removed and all 8
+`worktree-agent-*` branches deleted (git `-d`, safe since fully merged)
+after landing.
+
+Fixes shipped, one line each (full detail + reasoning in `BACKLOG.md`):
+- `BUG-1`: building decay/abandonment (240-hour vacancy/demand-collapse
+  threshold), lot redevelopment unblocked in `growthStep()`.
+- `BUG-2`: perfguard now thins traffic at the quality floor instead of
+  wasting a step budget slot on a no-op.
+- `BUG-3`: road/zone edits no longer despawn the whole vehicle/pedestrian
+  fleet — agents re-anchor onto the rebuilt lane network by stable id.
+- `BUG-4`: `ui` module's four files (`index`, `toolbar`, `settings`,
+  `onboarding`) now drain a disposers array on `dispose()`, matching the
+  existing `audio`/`menu` pattern.
+- `BUG-5`: fallback (no-zoning) lots now reconcile on `roads:changed`,
+  mirroring the real zoning module's own repair path.
+- `BUG-6`: `AssetLoader` evicts failed loads from cache so a later request
+  retries instead of replaying the same rejection forever.
+- `BUG-7`: `VehicleSpray._prev` does bounded (oldest-first) eviction
+  instead of a full clear.
+- `SEC-1`: `?map=` clamped to [1024, 8192] and snapped to a 1024 m step —
+  tighter floor than the backlog's suggested 256, because verification
+  found `?map=256` crashes terrain's super-chunk grouping.
+
+Also committed the previously-pending `BACKLOG.md` (`INFRA-9`: stale
+`rawscollections.com` homepage/README link, found during a commercial-sale
+audit) and `package-lock.json` (license/engines metadata sync) changes
+that were sitting uncommitted at session start.
+
+**Pattern worth reusing:** for a batch of independent, well-scoped fixes,
+briefing each background agent with the exact backlog text (file/line
+citations, suggested fix, effort estimate) let them work with very little
+back-and-forth — most reported doing their own read of the surrounding
+code before changing anything rather than blindly applying the suggested
+line-level fix, and two (`BUG-3`, `SEC-1`) found and fixed a real adjacent
+bug during their own verification (a stale/degenerate-world crash at
+`map=256`; a fleet-despawn repro script) rather than just patching the
+literal line cited.
 
 ### 2026-09-04 (German cityStyle complete — com-high, office, ind)
 Shipped the last three of six zone-type recipes for `cityStyle='german'`,

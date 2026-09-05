@@ -127,16 +127,22 @@ export const VEHICLE_SPECS = {
 export const VEHICLE_IDS = Object.keys(VEHICLE_SPECS);
 
 /**
- * cityStyle-keyed traffic-mix overrides (FUNC-1). A style entry lists the ids it wants to
- * re-weight; any id it omits falls back to that id's flat VEHICLE_SPECS[id].weight, and a style
- * with no entry here falls back to the flat table entirely — the same incremental-rollout shape as
- * the GENERATORS dispatch pattern in src/modules/buildings/generators.js (see this repo's
- * AGENTS.md). TrafficSim.js's typeTable() is keyed by world.cityStyle and consults this table.
- * UX-2 (German vehicle mix, still open) should add a 'german' entry here rather than inventing a
- * parallel mechanism.
+ * cityStyle-keyed traffic-mix overrides. A style entry lists the ids it wants to re-weight; any id
+ * it omits falls back to that id's flat VEHICLE_SPECS[id].weight, and a style with no entry here
+ * falls back to the flat table entirely — the same incremental-rollout shape as the GENERATORS
+ * dispatch pattern in src/modules/buildings/generators.js (see this repo's AGENTS.md).
+ * TrafficSim.js's typeTable() is keyed by world.cityStyle and consults this table. A future style
+ * should add its own entry here rather than inventing a parallel mechanism (as this repo's
+ * FUNC-1/UX-2 both independently did before being merged into this one shared table).
  */
 export const STYLE_VEHICLE_WEIGHTS = {
+  // FUNC-1: a Chinese street reads as dominated by scooters/e-bikes, not a car-model swap.
   chinese: { scooter: 0.50, sedan: 0.24, hatchback: 0.14, suv: 0.05, van: 0.04, truck: 0.02, bus: 0.01 },
+  // UX-2: German traffic is distinguished from American mainly by proportion, not new vehicle
+  // types — far more small hatchbacks/wagons, far fewer full-size pickups/large SUVs. Buses and
+  // delivery vans/trucks stay non-zero — both are ordinary in a German city. `scooter` is
+  // deliberately unlisted, so a German city keeps the flat baseline two-wheeler share.
+  german: { sedan: 0.30, hatchback: 0.38, suv: 0.08, van: 0.13, truck: 0.08, bus: 0.03 },
 };
 
 /** Wheel z positions (axle centres). */

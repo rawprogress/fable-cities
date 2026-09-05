@@ -6,13 +6,12 @@
  * Three silhouettes (hatch, estate, van) with a per-instance paint tint, all merged into the demo's
  * shared paint/glass/metal meshes, so a hundred cars cost no extra draw calls.
  *
- * cityStyle awareness (FUNC-1): `addParkedCar` takes an optional trailing `style` argument. This is
- * the first cityStyle-aware pass through this file — DistrictGround.js/Infrastructure.js (the only
- * callers) don't thread `world.cityStyle` through yet, so in practice every call still gets the
- * 'american' default until that follow-up wiring lands. The mechanism itself (a style-keyed paint
- * palette plus a style-keyed two-wheeler share) is in place now so that follow-up is a one-line
- * change per call site, not a new mechanism — UX-2 (still open for German) should add a 'german'
- * entry to PAINT_BY_STYLE/SCOOTER_SHARE rather than inventing a parallel one.
+ * cityStyle awareness: `addParkedCar` takes an optional trailing `cityStyle` argument, threaded
+ * through from `world.cityStyle` by both callers (DistrictGround.js, Infrastructure.js). FUNC-1
+ * (Chinese) added a style-keyed paint palette plus a style-keyed two-wheeler share — a Chinese
+ * street's "parked car" slot is a scooter/e-bike more often than not; UX-2 (German) added a
+ * style-keyed hatchback/van silhouette split. Add a new style to the same tables/branches rather
+ * than inventing a parallel mechanism.
  */
 import { box, cyl, at, lin } from './gfx.js';
 
@@ -72,23 +71,27 @@ function addParkedScooter(b, rng, x, y, z, yaw) {
  * @param {*} rng   seeded rng
  * @param {number} x,y,z ground contact point
  * @param {number} yaw   heading (long axis = local +X)
- * @param {string} [style] cityStyle key ('american' | 'german' | 'chinese'); defaults to 'american'
- *   until DistrictGround.js/Infrastructure.js thread world.cityStyle through (see file header).
+ * @param {string} [cityStyle] world.cityStyle — 'chinese' swaps a share of the slot for a parked
+ *   scooter/e-bike and skews the paint palette (FUNC-1); 'german' shifts the car silhouette split
+ *   toward more small hatchbacks and fewer vans, matching the live traffic sim's fleet-mix override
+ *   (UX-2). Defaults to 'american'.
  */
-export function addParkedCar(b, rng, x, y, z, yaw, style = 'american') {
-  if (rng() < (SCOOTER_SHARE[style] ?? SCOOTER_SHARE.american)) { addParkedScooter(b, rng, x, y, z, yaw); return; }
-  const paint = (PAINT_BY_STYLE[style] || PAINT)[(rng() * (PAINT_BY_STYLE[style] || PAINT).length) | 0];
+export function addParkedCar(b, rng, x, y, z, yaw, cityStyle = 'american') {
+  if (rng() < (SCOOTER_SHARE[cityStyle] ?? SCOOTER_SHARE.american)) { addParkedScooter(b, rng, x, y, z, yaw); return; }
+  const paint = (PAINT_BY_STYLE[cityStyle] || PAINT)[(rng() * (PAINT_BY_STYLE[cityStyle] || PAINT).length) | 0];
   const kind = rng();
-  const L = kind < 0.4 ? 3.9 : kind < 0.75 ? 4.55 : 5.1;   // hatch / estate / van
-  const W = kind < 0.75 ? 1.8 : 2.0;
-  const bodyH = kind < 0.75 ? 0.72 : 0.95;
+  const hatchCut = cityStyle === 'german' ? 0.55 : 0.4;   // more hatch, less van in German cities
+  const vanCut = cityStyle === 'german' ? 0.90 : 0.75;
+  const L = kind < hatchCut ? 3.9 : kind < vanCut ? 4.55 : 5.1;   // hatch / estate / van
+  const W = kind < vanCut ? 1.8 : 2.0;
+  const bodyH = kind < vanCut ? 0.72 : 0.95;
   const wheelR = 0.33;
   const sill = wheelR + 0.14;
 
   b.push('paint', at(box(L, bodyH, W, 2.2, paint), x, y + sill + bodyH / 2, z, yaw));
-  const cabL = kind < 0.4 ? L * 0.46 : kind < 0.75 ? L * 0.52 : L * 0.72;
-  const cabH = kind < 0.75 ? 0.62 : 0.98;
-  const cabA = kind < 0.75 ? -L * 0.06 : L * 0.04;
+  const cabL = kind < hatchCut ? L * 0.46 : kind < vanCut ? L * 0.52 : L * 0.72;
+  const cabH = kind < vanCut ? 0.62 : 0.98;
+  const cabA = kind < vanCut ? -L * 0.06 : L * 0.04;
   const o = off(yaw, cabA, 0);
   b.push('glass', at(box(cabL, cabH, W * 0.9, 2, GLASS), x + o.dx, y + sill + bodyH + cabH / 2, z + o.dz, yaw));
   b.push('paint', at(box(cabL * 0.94, 0.1, W * 0.88, 2, paint), x + o.dx, y + sill + bodyH + cabH, z + o.dz, yaw));
