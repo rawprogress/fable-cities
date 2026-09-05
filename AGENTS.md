@@ -127,20 +127,20 @@ with `path` to switch into it. Don't `git push` without asking first.
   `fable-cities` everywhere) since Erik said this naming work is ongoing,
   not finished — don't assume local `main`'s identity has changed because
   `citysphere`'s has.
-- **`CitySphere` is not the winning name — it's a provisional one a
-  separate, more rigorous process rejected (`INFRA-1`/`INFRA-10`,
-  2026-09-05).** The `citysphere` remote/snapshot above and `INFRA-10`'s
+- **The project's real name is "Civic Weave," decided 2026-09-05 —
+  `CitySphere` was a provisional snapshot, now superseded (`INFRA-1`/
+  `INFRA-10`).** The `citysphere` remote/snapshot (§ above) and `INFRA-10`'s
   formal naming research (four research tracks, live cross-platform
   collision checks, a six-persona focus group, three rounds) happened
-  concurrently, independently, and reached opposite conclusions: `INFRA-10`
-  explicitly tested "CitySphere" in its second round and rejected it
-  (collides with 19+ GitHub civic-tech repos and a live WRI climate-data
-  platform; every live "-sphere" precedent is a SaaS product, not a game).
-  `INFRA-10`'s own current finalists — Civic Weave, Synoikos, Civogen,
-  Gridwright, Critloop — do not include CitySphere. Don't treat the already-
-  pushed `v0.10.0` snapshot as a settled identity decision in any future
-  session; see `BACKLOG.md`'s `INFRA-1` for the full, honest account of
-  both threads and what's still Erik's call to make.
+  concurrently and independently; `INFRA-10` explicitly tested "CitySphere"
+  in its second round and rejected it (collides with 19+ GitHub civic-tech
+  repos and a live WRI climate-data platform), then converged on five
+  finalists — Civic Weave, Synoikos, Civogen, Gridwright, Critloop — and
+  Erik picked **Civic Weave**. The already-pushed `CitySphere` `v0.10.0`/
+  `v0.11.0` snapshots are not the final identity and need migrating to
+  `civic-weave`, not treating as done — see `BACKLOG.md`'s `INFRA-1` for the
+  full execution checklist (repo rename, local `main` rename, domain, both
+  gated on Erik's explicit go-ahead per workspace protocol).
 
 ## Key docs
 
