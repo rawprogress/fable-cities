@@ -233,7 +233,7 @@ export function buildRail(ctx, gfx, g) {
   b.push('paving', at(slab(70, 40, 3, MOD), fc.x, fy + 0.16, fc.z, yaw));
   for (let i = 0; i < 7; i++) {
     const o = (i - 3) * 6.4;
-    addParkedCar(b, rng, fc.x + Math.cos(yaw) * o + Math.sin(yaw) * 12, fy + 0.17, fc.z - Math.sin(yaw) * o + Math.cos(yaw) * 12, yaw + Math.PI / 2, world.cityStyle);
+    addParkedCar(b, rng, fc.x + Math.cos(yaw) * o + Math.sin(yaw) * 12, fy + 0.17, fc.z - Math.sin(yaw) * o + Math.cos(yaw) * 12, yaw + Math.PI / 2, world.cityStyle, world.cityEra);
   }
 
   // ---- freight siding at grade, alongside the viaduct
