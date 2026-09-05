@@ -119,7 +119,65 @@ before trusting this paragraph if it's been a while.
   whatever `main`'s upstream tracking is set to (currently `origin`, unset
   for pushing) — always name the remote explicitly.
 
+- **A `citysphere` refresh is two racy git operations, not one push — see
+  the 2026-09-05 incident below before ever doing this again.** Confirmed
+  live: a concurrent session pushed raw local `main` (full incremental
+  history, `fable-cities` identity intact) straight to `citysphere`'s
+  `main` for ~3.5 minutes before a second session's correct orphan-snapshot
+  push overwrote it. All worktrees in this repo share one `.git`, so there
+  is no lock stopping two sessions from racing this refresh at the same
+  time — check `git reflog show citysphere/main` for a plain-`main` SHA
+  (not a same-day snapshot commit) before assuming the last known-good
+  push is still what's live, and never run a bare `git push citysphere
+  main`/`git push citysphere HEAD:main` — always build the orphan commit
+  first (see `AGENTS.md`'s `citysphere` sticky decision for the exact
+  steps) and confirm with Erik which approach before pushing, per this
+  file's own incident note.
+
 ## Recent context
+
+### 2026-09-05 (Incident: a concurrent session briefly pushed raw `main` to `citysphere`, corrected by chance)
+Erik asked to push the day's work (the `BUG-8` investigation below, merged
+into local `main` at `aeb8080`) to the `citysphere` remote. Followed
+`AGENTS.md`'s documented refresh pattern after confirming the approach with
+Erik: built a fresh orphan commit from `main`'s current tree in a throwaway
+worktree (`/tmp/citysphere-snapshot-refresh`), renamed `package.json`,
+`index.html`'s `<title>`, and the README H1 to CitySphere (same minimal
+pass as `v0.10.0`), ran `npm ci && npm run build` to confirm it actually
+builds, then force-pushed that orphan commit to `citysphere`'s `main` and
+tagged it `v0.11.0`.
+
+**While doing this, noticed a stray, already-self-cleaned-up worktree**
+(`.claude/worktrees/citysphere-refresh`, branch `citysphere-v0.11.0-init`,
+no commits) that hadn't existed before this session started. Investigating
+it (Erik asked directly) surfaced a real incident via `git reflog show
+citysphere/main` — all worktrees in this repo share one `.git`, so every
+push from any of them lands in the same local reflog regardless of which
+worktree ran it:
+
+| Time (2026-09-05) | Pushed to `citysphere/main` |
+| --- | --- |
+| 08:31 | `fc29293` — the original `v0.10.0` orphan snapshot (prior session) |
+| **18:16:47** | **`aeb8080` — plain local `main` itself: full incremental fable-cities history, `package.json` still named `fable-cities`, not an orphan snapshot** |
+| 18:20:11 | `2929656` — this session's correct orphan `v0.11.0` snapshot, force-pushed over it |
+
+For about 3.5 minutes, `github.com/ehjerpe447/CitySphere`'s `main` branch
+was live with unrebranded fable-cities content and its full unrelated
+commit history — a direct violation of the `citysphere` sticky decision in
+`AGENTS.md`. The `citysphere-v0.11.0-init` branch name strongly suggests a
+concurrent session attempting this exact same "push to citysphere" request
+independently, skipping the orphan-commit step and pushing raw `main`
+directly, then cleaning up its own worktree without fixing (or apparently
+noticing) what it had left live on the remote. This session's later push
+happened to land after theirs and overwrote it correctly — not something
+done on purpose to fix a known problem, just win-by-timing.
+
+**Current state confirmed correct:** `git ls-remote` on `citysphere` shows
+`main` and tag `v0.11.0` both at `2929656` (the proper orphan snapshot);
+`v0.10.0`'s tag is untouched. No further action needed on the remote itself.
+Added the "Known pitfalls" entry above so a future session checks
+`citysphere/main`'s reflog before trusting the last-known-good state, and
+never runs a bare push to that remote.
 
 ### 2026-09-05 (Investigated a reported `?style=american&era=historic` hang — not reproduced, `BUG-8`)
 Handed a detailed repro writeup from a concurrent session: this exact target
