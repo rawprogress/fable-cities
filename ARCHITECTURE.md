@@ -215,9 +215,10 @@ inspector, the coverage info-view legend) resolves through `effectiveDef()` rath
 civic-block layout in `src/demo/DemoCity.js`, which this module doesn't control — are costed at
 period scale without any other module needing to know about eras.
 
-The remaining `com-low`/`com-high` for `german`+`historic`/`american`+`historic` and the zone-taxonomy
-question beyond `office`/`ind` (should `res-high` itself be capped for a historic era?) are open scope
-— see `BACKLOG.md` `FUNC-2` for exactly what's built vs. remaining.
+All six (style, era) building/vehicle combinations plus roads and services/economy are now shipped.
+The one open, optional design question left is whether `res-high` itself should be capped for a
+historic era (should a 1300s town have anything resembling a modern apartment block?) — see
+`BACKLOG.md` `FUNC-2` for the full history of what shipped when.
 
 Two more `cityStyle`-adjacent ideas are tracked in `BACKLOG.md` rather than duplicated here: historic/
 landmark buildings for the German style (`UX-1`) and a `cityStyle`-aware vehicle mix (`UX-2`, shipped).

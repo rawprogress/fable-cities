@@ -22,19 +22,26 @@ back to American for both styles.
 
 A second, independent `cityEra` mechanism (`modern` default, or `historic`;
 `FUNC-2`, `ARCHITECTURE.md` §5b) is now also live, crossed with `cityStyle`
-via a flat `'<cityStyle>-historic'` dispatch key for buildings/traffic. Only
-`chinese`+`historic` has dedicated building/vehicle content so far, but it's
-now complete for every zone type the modern `chinese` style itself covers: a
-~1900s treaty-port colonial look — `res-low`/`res-high` (shikumen row house /
-veranda apartment block) plus `com-low`/`com-high` (arcaded shopfront row /
-larger corniced commercial block) — and a rickshaw/early-automobile vehicle
-mix. `office`/`ind` remain un-added for `chinese`+`historic` (same as modern
-`chinese`, which also has no dedicated recipe for those two — both fall back
-to American). Roads dispatch on `cityEra` alone (not `'<style>-historic'` —
-a cobblestone street is correct under any style) and are done for every
-style: `historic` roads render as cobblestone with no painted lane markings.
-Still open: the other five `(style, era)` building/traffic pairs, and any
-zoning/services historic pass — see `BACKLOG.md` `FUNC-2`.
+via a flat `'<cityStyle>-historic'` dispatch key for buildings/traffic. All
+three styles now have complete `res-low`/`res-high`/`com-low`/`com-high`
+historic building sets: `chinese`+`historic` (~1900s treaty-port colonial —
+shikumen row house/veranda apartment/arcaded shopfront/corniced commercial
+block, rickshaw/early-automobile vehicle mix), `german`+`historic` (13th-15th
+c. jettied Fachwerk houses/guild hall/market arcade, horse-drawn
+`wagon`/`cart` traffic — no motor vehicles at all), `american`+`historic`
+(~19th c. frontier clapboard house/false-front Main Street storefronts, same
+horse-drawn traffic mode). `office`/`ind` remain un-added for every historic
+pair (same as their modern styles — both fall back to American). Roads
+dispatch on `cityEra` alone (a cobblestone street is correct under any
+style) and are done for every style: `historic` roads render as cobblestone
+with no painted lane markings. Services/economy are also era-aware for the
+two genuinely pre-industrial pairs (`german`/`american`+`historic`, NOT
+`chinese`+`historic` — a plausible ~1900s treaty port): every service type
+renames and re-costs to a period-appropriate variant (e.g. `power`→"Communal
+Mill") at a fraction of the modern upkeep, so a historic city isn't billed
+for infrastructure it couldn't have had. `FUNC-2` is fully shipped; the one
+remaining open question is whether `res-high` itself should be capped lower
+for a historic era, left as optional future polish, not a scoped task.
 
 ## Stack
 
@@ -62,7 +69,7 @@ must not error; warnings are fine, not yet a hard gate) + `npm run test:unit`
 
 ## Open backlog (summary)
 
-7 open items, 2 in progress (`FUNC-2`, `INFRA-1`). Full detail and IDs in
+6 open items, 1 in progress (`INFRA-1`). Full detail and IDs in
 `BACKLOG.md` — this summary was last refreshed 2026-09-05 after merging the
 `CitySphere` snapshot documentation and restoring `INFRA-10` (its naming
 research was sitting uncommitted in the shared checkout for a long stretch
@@ -71,12 +78,11 @@ merged past it on Erik's explicit instruction, then manually reapplied
 verbatim — see the merge entry below for the full account). Re-check the
 actual counts before trusting this paragraph if it's been a while.
 
-- 🎯 Functionality: `FUNC-2` (historic-era toggle — mechanism, all three
-  styles' res-low/res-high, chinese-historic com-low/com-high, and a
-  style-independent historic road surface shipped; german/american-historic
-  com-low/com-high plus zone-taxonomy/services-economy reinterpretation
-  remain, in progress), `FUNC-4` (no bankruptcy consequence). `FUNC-1`
-  (Chinese style) and `FUNC-3` (save/load) shipped 2026-09-05.
+- 🎯 Functionality: `FUNC-4` (no bankruptcy consequence) is the only open
+  item — `FUNC-1` (Chinese style), `FUNC-2` (historic-era toggle — full
+  6-variant mechanism, all three styles' complete building sets, historic
+  roads, and pre-industrial services/economy reinterpretation), and
+  `FUNC-3` (save/load) all shipped 2026-09-05.
 - 🎨 UI/UX: none open — `UX-1` (German landmarks), `UX-2` (German vehicle
   mix), `UX-3` (modal focus trap) all shipped 2026-09-05.
 - 🧪 Testing: none open — `TEST-1` (unit tests), `TEST-2` (e2e tier), and
@@ -114,6 +120,50 @@ actual counts before trusting this paragraph if it's been a while.
   for pushing) — always name the remote explicitly.
 
 ## Recent context
+
+### 2026-09-05 (FUNC-2 closed out: pre-industrial services/economy reinterpretation)
+Asked to finish `FUNC-2`'s last remaining scoped piece: modern city services
+(power, pollution, etc.) don't translate to a pre-industrial setting, and a
+prior session had already found the concrete symptom — `american-historic`'s
+demo economy running catastrophically negative purely because it pays full
+modern-infrastructure upkeep against a much smaller period tax base. (This
+task's agent also stalled once, very late — right at the finalize/verify
+step, after the actual code was already written, tested, and passing; picked
+the in-worktree diff up directly rather than re-running a third time.)
+
+Chose the "adjust the economic baseline" approach (of the three options
+sketched in the brief) implemented via a full period re-labeling, not just a
+bare coverage-penalty exemption: `src/modules/simulation/services.js` gained
+`PRE_INDUSTRIAL_STYLES = ['german', 'american']` — deliberately excluding
+`chinese-historic` (~1900s treaty port, plausibly had early infrastructure,
+matching this item's established narrow-scoping precedent) — and
+`HISTORIC_SERVICE_OVERRIDES`, a period-appropriate rename + much lower
+cost/upkeep/capacity/radius/workers for every service id (`power`→"Communal
+Mill", `water`→"Town Well", `sewage`→"Nightsoil Yard", `garbage`→"Refuse
+Midden", `police`→"Night Watch Post", `fire`→"Bucket Brigade House",
+`health`→"Apothecary", `education`→"Town School"). Same coverage-falloff
+math, same footprint — a full visual re-skin of the placed buildings
+themselves was explicitly left out of scope. A new `effectiveDef(id)` method
+resolves the reinterpretation once; `canPlace()`/`place()`, the sim HUD's
+build-list labels, and the info-view legend all read through it instead of
+`SERVICE_TYPES[id]` directly, and `stats()` now sums each building's own
+recorded upkeep rather than re-deriving it from the base table.
+
+Added `tests/unit/services.test.js` (14 cases) that directly proves the fix
+addresses the actual symptom, not just a plausible-looking code change:
+summed `DemoCity.js`'s fixed civic-block layout's total upkeep under both
+eras and asserted the historic total is under 20% of the modern baseline for
+both `german`+historic and `american`+historic, while asserting
+`chinese`+historic's total is byte-identical (correctly unaffected). Merged
+cleanly with the concurrently-landed `german`/`american`-historic
+`com-low`/`com-high` building work (another session's task, no file overlap)
+— full gate after merging: `build`/`lint` (0 new errors)/`test:unit`
+(100/100) all clean.
+
+This was `FUNC-2`'s last originally-scoped open item — moved the whole item
+to `[x]` shipped in `BACKLOG.md`. One optional, explicitly-undecided design
+question remains noted for later (should `res-high` be capped lower for a
+historic era?), but it's future polish, not something blocking closure.
 
 ### 2026-09-05 (Resumed and merged past the long-blocked INFRA-1/INFRA-10 conflict)
 Picked this back up per the "PAUSED — mid-merge" entries below. The other
