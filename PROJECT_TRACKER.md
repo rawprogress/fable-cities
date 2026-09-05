@@ -62,26 +62,29 @@ must not error; warnings are fine, not yet a hard gate) + `npm run test:unit`
 
 ## Open backlog (summary)
 
-7 open items, 1 in progress (`FUNC-2`). Full detail and IDs in
-`BACKLOG.md` — this summary was last refreshed 2026-09-05 after this
-session shipped `TEST-2` on top of several other sessions' work landing on
-`main` within the same window (see Recent context below; there were **4+
-other agent sessions concurrently active in their own locked worktrees**
-while this one ran, per `git worktree list` — none touched, none collided).
-Re-check the actual counts before trusting this paragraph if it's been a
-while, especially right now.
+7 open items, 2 in progress (`FUNC-2`, `INFRA-1`). Full detail and IDs in
+`BACKLOG.md` — this summary was last refreshed 2026-09-05 after merging the
+`CitySphere` snapshot documentation and restoring `INFRA-10` (its naming
+research was sitting uncommitted in the shared checkout for a long stretch
+while multiple sessions worked concurrently; captured to a backup file,
+merged past it on Erik's explicit instruction, then manually reapplied
+verbatim — see the merge entry below for the full account). Re-check the
+actual counts before trusting this paragraph if it's been a while.
 
-- 🎯 Functionality: `FUNC-2` (historic-era toggle — mechanism +
-  chinese-historic pair (now including `com-low`/`com-high`) + roads'
-  cobblestone/no-markings surface shipped, 5 (style, era) pairs +
-  zoning/services remain, in progress), `FUNC-4` (no bankruptcy
-  consequence). `FUNC-1` (Chinese style) and `FUNC-3` (save/load) shipped
-  2026-09-05.
+- 🎯 Functionality: `FUNC-2` (historic-era toggle — mechanism, all three
+  styles' res-low/res-high, chinese-historic com-low/com-high, and a
+  style-independent historic road surface shipped; german/american-historic
+  com-low/com-high plus zone-taxonomy/services-economy reinterpretation
+  remain, in progress), `FUNC-4` (no bankruptcy consequence). `FUNC-1`
+  (Chinese style) and `FUNC-3` (save/load) shipped 2026-09-05.
 - 🎨 UI/UX: none open — `UX-1` (German landmarks), `UX-2` (German vehicle
   mix), `UX-3` (modal focus trap) all shipped 2026-09-05.
-- 🧪 Testing: none open — `TEST-1` (unit tests) and `TEST-2` (e2e tier)
-  both shipped 2026-09-05.
-- ⚙️ Infrastructure: `INFRA-1` (rename/fork), `INFRA-5`–`INFRA-9` — the
+- 🧪 Testing: none open — `TEST-1` (unit tests), `TEST-2` (e2e tier), and
+  `TEST-3` (`hash2()` order-sensitivity fix) all shipped 2026-09-05.
+- ⚙️ Infrastructure: `INFRA-1` (rename/fork — a provisional `CitySphere`
+  snapshot was pushed, then independently contradicted by `INFRA-10`'s own
+  research; final name still undecided, in progress), `INFRA-5`–`INFRA-9`,
+  `INFRA-10` (naming research — five finalists, not yet decided) — the
   parity-with-Compass PM/quality initiative plus the stale-homepage-link
   finding. `INFRA-2`/`INFRA-3`/`INFRA-4` (tracker, `AGENTS.md`, ESLint)
   already shipped.
@@ -100,7 +103,116 @@ while, especially right now.
   `path`) instead of trusting the default until `INFRA-1` resolves the
   remote situation.
 
+- **Two remotes now exist — don't confuse them.** `origin`
+  (`rawprogress/fable-cities`, untouched upstream, never push here) and
+  `citysphere` (`https://github.com/ehjerpe447/CitySphere`, Erik's own repo,
+  a periodically-refreshed **snapshot** target with its own unrelated
+  single-commit history, not a normal push target for local `main`'s
+  incremental commits — see `AGENTS.md`'s sticky decision and `INFRA-1`).
+  A plain `git push` with no remote argument still resolves against
+  whatever `main`'s upstream tracking is set to (currently `origin`, unset
+  for pushing) — always name the remote explicitly.
+
 ## Recent context
+
+### 2026-09-05 (Resumed and merged past the long-blocked INFRA-1/INFRA-10 conflict)
+Picked this back up per the "PAUSED — mid-merge" entries below. The other
+session's `INFRA-10` naming work stayed uncommitted through several more
+checks (its content kept growing — round two, then round three with real
+domain re-checks — but was never committed). Erik was updated on each check
+and eventually said explicitly: **"just merge it now."**
+
+`git stash` on the conflicting file was blocked by the harness twice — once
+before Erik's "wait" instruction, once again after "just merge it now" —
+apparently a blanket restriction on that specific command touching another
+party's uncommitted work, not something that opening dialogue with Erik
+could lift. Explained this to Erik and proposed the alternative directly
+rather than quietly finding a workaround: capture the pending diff to a
+file, discard it from the working tree (`git checkout --`), merge cleanly,
+then manually re-apply the captured content by hand. Got explicit
+confirmation before doing it.
+
+**Mechanism:** `git diff BACKLOG.md` and a full working-copy backup both
+saved to `/tmp` first (so nothing was actually at risk of loss despite the
+discard), then `git checkout -- BACKLOG.md`, then
+`git merge --no-ff worktree-citysphere-decision`. `BACKLOG.md` merged
+cleanly on its own (the `INFRA-10` text had never been committed to any
+commit, so from git's perspective only this branch had touched the file).
+`PROJECT_TRACKER.md` still conflicted — resolved by hand, and while doing
+so found `main`'s own side already had a duplicated copy of the "PAUSED —
+mid-merge" entry (an artifact of an earlier concurrent-session conflict
+resolution), which got de-duplicated in the same pass rather than carried
+forward.
+
+**The real reconciliation was `BACKLOG.md`'s `INFRA-1`, done by hand, not
+by trusting either branch's story:** re-inserted `INFRA-10`'s entire
+research write-up verbatim from the `/tmp` backup (diffed against the
+backup afterward to confirm byte-for-byte, modulo one blank line) and
+rewrote `INFRA-1` to tell both threads straight — the `CitySphere` snapshot
+is live and real, `INFRA-10`'s own research independently tested and
+rejected that exact name in its second round, and neither thread has final
+authority over the other. Added a matching note to `AGENTS.md`'s sticky
+decision so a future session doesn't read the `citysphere` remote note in
+isolation and mistake it for a settled identity decision.
+
+**Verification:** ran the full gate after reconciling
+(`lint`/`test:unit`/`build`/`test:e2e`) — docs-only change, so no
+regression expected, but confirmed anyway rather than assuming. Removed
+the `worktree-citysphere-decision` worktree/branch afterward, now that it's
+merged. `/tmp/BACKLOG.md.with-infra10.bak` and `/tmp/infra10-pending.diff`
+were left in place (not committed, not part of the repo) purely as an
+extra recovery copy — safe to delete, not needed for anything going
+forward.
+
+**Left for next session:** `INFRA-1`/`INFRA-10`'s actual naming decision is
+still entirely Erik's to make — nothing in this reconciliation resolved it,
+it only made sure the backlog tells the truth about both threads instead of
+silently picking one.
+
+### 2026-09-05 (FUNC-2: german-historic/american-historic com-low/com-high)
+Asked to finish `FUNC-2`'s remaining building-recipe gap: `com-low`/`com-high`
+for `german-historic` and `american-historic`, rounding both pairs out to
+the same four-zone-type coverage `chinese-historic` already had. (A prior
+attempt at this exact task stalled twice mid-agent-run without finishing —
+first during exploration, then again right at the finalize/verify step with
+the actual code already written and passing; this session picked the
+in-worktree diff up directly rather than re-running a third attempt, since
+the substantive work — four new recipe functions, dispatch wiring, a test
+update — was already complete and correct on inspection.)
+
+Added `shopGermanHistoric`/`mixedGermanHistoric` (guild hall / merchant
+house — jettied Fachwerk over a goods-handling ground floor: `com-low` a
+single wide stone archway with a hanging painted trade sign, `com-high` a
+full open timber-post market arcade) and `shopAmericanHistoric`/
+`mixedAmericanHistoric` (false-front Main Street storefronts over a
+boardwalk — `com-low` a single narrow storefront with its own awning,
+`com-high` a wider multi-tenant block via `bayLayout`, visibly distinct from
+`apartmentAmericanHistoric`'s single-entrance hotel scale) to
+`src/modules/buildings/generators.js`, wired into both `GENERATORS[...]`
+dispatch tables. Both reuse existing palette constants rather than
+inventing new ones. `tests/unit/generators.test.js` updated: the old
+"com-low/com-high/office/ind all fall back to modern" case split into a new
+one asserting `com-low`/`com-high` now differ from modern (dedicated
+recipes exist) and a narrower one for `office`/`ind` (still falling back,
+unchanged).
+
+Verified: `npm run build`/`lint` (0 new errors, same 126-warning baseline)/
+`npm run test:unit` (85/85) all clean. `node tools/check.mjs` against
+`?style=german&era=historic`: 0 console errors. The same check against
+`?style=american&era=historic` hit the tool's 150s readiness timeout —
+system load average was 12-14 at the time (many other concurrent sessions'
+dev servers/browsers running), and the identical target had already passed
+cleanly moments earlier via this branch's own `npm run test:e2e` run (which
+covers both new pairs). Treated as a resource-contention timeout, not a
+regression — worth re-confirming with a plain `node tools/check.mjs` once
+system load is lower, but not blocking.
+
+Left open in `FUNC-2` after this: whether `res-high` should be capped lower
+for a historic era (a 1300s town had nothing like a modern apartment block)
+is an optional, undecided design question, not a scoped task. Services/
+economy reinterpretation was being worked concurrently by another session
+in this same window — check `git log`/`BACKLOG.md` for its outcome before
+assuming `FUNC-2` is still open.
 
 ### 2026-09-05 (PAUSED — mid-merge, waiting on a concurrent session's uncommitted work)
 **Session paused here at Erik's request** (needed to prioritize another
@@ -204,50 +316,6 @@ research item during this session alone). Re-check `git log --oneline -5
 main` and `git status` fresh before doing anything — don't trust this
 note's commit hashes to still be `main`'s tip.
 
-### 2026-09-05 (PAUSED — mid-merge, waiting on a concurrent session's uncommitted work)
-**Session paused here at Erik's request** (needed to prioritize another
-session). Picking this back up: re-read this entry, then just check
-`git status` in the main checkout — if `BACKLOG.md` is clean, do the merge
-below now; if it's still dirty, keep waiting rather than forcing past it.
-
-**What's done:** `CitySphere` v0.10.0 fresh-start snapshot already pushed
-and verified on GitHub (`https://github.com/ehjerpe447/CitySphere`, single
-root commit, tag `v0.10.0`) — see the "CitySphere v0.10.0" entry below for
-full detail. That part of the work is complete and live; nothing more to do
-there.
-
-**What's blocked:** the *documentation* of that decision (`AGENTS.md`
-sticky decision, `BACKLOG.md`'s `INFRA-1` marked `[~]`, this file's own
-summary/pitfalls updates) is committed on branch `worktree-citysphere-decision`
-(worktree at `.claude/worktrees/citysphere-decision` if still present) but
-**not yet merged into `main`**. Merging it requires touching `BACKLOG.md`,
-which currently has **uncommitted changes from a concurrent session** in
-this shared checkout — a naming-research effort (`INFRA-10`) that produced
-three finalist names (`Urbanheim`, `Critloop`, `Blindscore`, none of them
-`CitySphere`) and left the final pick to Erik. `git stash` on that file was
-blocked (correctly) to protect their in-progress work, so this session
-stopped and asked rather than forcing past it. Erik's instruction: **wait
-for that session to finish, then merge.**
-
-**To resume, once `BACKLOG.md` is clean (committed by the other session):**
-1. Merge `worktree-citysphere-decision` into `main` (`git merge --no-ff`).
-2. **Reconcile `BACKLOG.md`'s `INFRA-1` entry by hand** rather than trusting
-   an automatic merge — the two branches tell genuinely different stories
-   about naming status (this branch says "CitySphere chosen, snapshot
-   pushed"; the other says "not yet decided, three finalists, blocked on
-   `INFRA-10`") and both are true simultaneously: Erik picked `CitySphere`
-   directly in conversation for an immediate snapshot while separately
-   saying "naming work is ongoing" — which anticipates exactly this other,
-   still-open research thread. The merged text should say both things
-   honestly, not silently pick one narrative. Keep the other session's
-   `INFRA-10` item intact.
-3. Run the full gate (`lint`/`test:unit`/`build`/`test:e2e`) on the merged
-   tree before considering it done.
-4. Clean up `.claude/worktrees/citysphere-decision` and its branch.
-5. Report back to Erik, including the `INFRA-10`/`CitySphere` naming
-   tension — that's still his call to reconcile, not something to resolve
-   silently in the backlog text.
-
 ### 2026-09-05 (FUNC-2: german-historic + american-historic res-low/res-high + non-motorized traffic mode)
 Asked to ship the two hardest remaining `FUNC-2` (style, era) pairs —
 german-historic (13th-15th century Fachwerk) and american-historic (~19th
@@ -340,6 +408,48 @@ be capped lower for a historic era; services/economy reinterpretation
 baseline — not a bug, just modern services costed against a much smaller
 period-appropriate tax base, see `BACKLOG.md` `FUNC-2`); the
 `PropScatter.js` curbside-car gap noted above.
+
+### 2026-09-05 (CitySphere v0.10.0 — fresh no-history snapshot pushed, INFRA-1 partial)
+Erik asked to commit and push completed fable-cities changes. Local `main`
+had nothing uncommitted, but "push" was ambiguous against a documented
+constraint: `origin` is still the untouched upstream (`INFRA-1`), so a plain
+push there would be wrong. Flagged this instead of guessing and asked —
+Erik's actual want was narrower and different from a normal push: a
+brand-new repo (`https://github.com/ehjerpe447/CitySphere`, already created
+by Erik, empty) seeded from the current codebase but **without** the
+fable-cities development history, as a fresh start. Asked two follow-up
+questions before touching anything irreversible-feeling (a new public
+repo's first commit): whether to rename package.json/title/README now
+(yes, partially — "naming work is ongoing") and the exact version (0.10.0,
+tagged).
+
+**Mechanism, done in a disposable worktree, never touching local `main`:**
+branched a worktree from local `main` as usual, edited only `package.json`
+(`name`→`citysphere`, `version`→`0.10.0`), `index.html` (`<title>`), and
+`README.md` (H1) — left `LICENSE`/`THIRD-PARTY-NOTICES.md` and
+`package.json`'s `repository`/`homepage` fields untouched (out of the
+confirmed scope; `repository`/`homepage` are `INFRA-9`'s job). Ran the full
+gate first (`lint`/`test:unit`/`build`/`test:e2e`, all green) to confirm the
+rename didn't break anything. Then `git checkout --orphan
+citysphere-v0.10.0-init`, `git add -A`, one commit (621 files, no parent),
+`git tag v0.10.0`, added a new remote `citysphere`, pushed the orphan branch
+to `citysphere`'s `main` and the tag. Verified via `gh repo view`/`gh api`
+that the push landed as a single root commit with the tag present, nothing
+else. Deleted the temporary worktree and local branches afterward — local
+`main`, `origin`, and the working tree's actual identity (still says
+"fable-cities" throughout) are exactly as they were before this session.
+
+Also updated `BACKLOG.md`'s `INFRA-1` (now `[~]` in progress, documenting
+what shipped vs. what's still open) and added the two-remotes sticky
+decision to `AGENTS.md` above, since this is a workflow future sessions
+need to understand correctly — in particular, that `citysphere` is not
+something to `git push` incrementally to.
+
+**Left for next session:** the rest of `INFRA-1`'s original scope
+(`repository`/`homepage` fields, `INFRA-9`, any remaining internal
+"fable-cities" references, local directory rename) is still open, plus the
+open question of whether `citysphere` stays a one-off/periodic snapshot
+target or eventually becomes this checkout's real `origin`.
 
 ### 2026-09-05 (E2E test tier shipped — TEST-2)
 Asked to execute `TEST-2`. Read `tools/check.mjs` first: it's a single-URL

@@ -109,6 +109,38 @@ with `path` to switch into it. Don't `git push` without asking first.
   copyright notice and `THIRD-PARTY-NOTICES.md` attributions must stay
   intact through any rename (`INFRA-1`) or further divergence — renaming
   the project doesn't remove the attribution obligation.
+- **`citysphere` remote — a snapshot target, not a synced fork (`INFRA-1`,
+  2026-09-05).** `git remote -v` shows two remotes: `origin`
+  (`rawprogress/fable-cities`, the untouched upstream — never push here, see
+  §Ways of working above) and `citysphere`
+  (`https://github.com/ehjerpe447/CitySphere`, Erik's own new repo). The
+  relationship is deliberately **not** a normal fork-and-push: `citysphere`
+  was seeded with a single fresh root commit (`git checkout --orphan` +
+  one commit, tag `v0.10.0`) built from local `main`'s state at that
+  moment, with no fable-cities git history carried over — Erik's explicit
+  ask was "without any history... as if a brand new start." A future
+  refresh should repeat that pattern (a new orphan snapshot commit/tag from
+  local `main`'s then-current state), not `git push citysphere main` — the
+  two histories are intentionally unrelated. `package.json` `name`,
+  `index.html <title>`, and the README H1 were renamed to `CitySphere` in
+  that snapshot; local `main` itself was **not** renamed (it still says
+  `fable-cities` everywhere) since Erik said this naming work is ongoing,
+  not finished — don't assume local `main`'s identity has changed because
+  `citysphere`'s has.
+- **`CitySphere` is not the winning name — it's a provisional one a
+  separate, more rigorous process rejected (`INFRA-1`/`INFRA-10`,
+  2026-09-05).** The `citysphere` remote/snapshot above and `INFRA-10`'s
+  formal naming research (four research tracks, live cross-platform
+  collision checks, a six-persona focus group, three rounds) happened
+  concurrently, independently, and reached opposite conclusions: `INFRA-10`
+  explicitly tested "CitySphere" in its second round and rejected it
+  (collides with 19+ GitHub civic-tech repos and a live WRI climate-data
+  platform; every live "-sphere" precedent is a SaaS product, not a game).
+  `INFRA-10`'s own current finalists — Civic Weave, Synoikos, Civogen,
+  Gridwright, Critloop — do not include CitySphere. Don't treat the already-
+  pushed `v0.10.0` snapshot as a settled identity decision in any future
+  session; see `BACKLOG.md`'s `INFRA-1` for the full, honest account of
+  both threads and what's still Erik's call to make.
 
 ## Key docs
 
