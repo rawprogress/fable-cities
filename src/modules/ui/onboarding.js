@@ -69,6 +69,7 @@ export function createOnboarding(hud) {
   const eligible = !config.demo && !config.showcase && !readDismissed();
 
   const state = { i: 0, active: false, busy: false, frozen: false, finished: false, celebrating: false, lastTarget: null };
+  const disposers = [];
 
   // ---------- card ----------
   const badge = h('span.fc-onb-badge');
@@ -187,9 +188,9 @@ export function createOnboarding(hud) {
   // Event-driven completion (the contract in §6), with a cheap per-frame re-check as the safety net
   // for a module that mutates the world without emitting.
   const seen = new Set();
-  for (const s of STEPS) for (const name of s.on) if (!seen.has(name)) { seen.add(name); events.on(name, () => check()); }
-  events.on('tool:changed', () => { if (state.active && !state.finished) renderStep(); });
-  events.on('game:ready', () => start());
+  for (const s of STEPS) for (const name of s.on) if (!seen.has(name)) { seen.add(name); disposers.push(events.on(name, () => check())); }
+  disposers.push(events.on('tool:changed', () => { if (state.active && !state.finished) renderStep(); }));
+  disposers.push(events.on('game:ready', () => start()));
 
   let ringT = 0;
   function hideRing() { ring.classList.remove('is-on'); state.lastTarget = null; }
@@ -222,5 +223,6 @@ export function createOnboarding(hud) {
     get isActive() { return state.active; },
     get eligible() { return eligible; },
     get step() { return state.finished ? 'done' : (STEPS[state.i] || {}).id || null; },
+    dispose: () => { for (const off of disposers) { try { off(); } catch (_) { /* ignore */ } } },
   };
 }

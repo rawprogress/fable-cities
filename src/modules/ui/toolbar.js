@@ -13,6 +13,7 @@ export function createToolbar(hud) {
   const state = { open: null, suppress: null, lastItem: {}, active: { tool: 'select', options: {} } };
   const catBtns = new Map();
   const itemBtns = new Map();
+  const disposers = [];
 
   // ---------- dock ----------
   const dock = h('div.fc-panel.fc-dock', { role: 'toolbar', 'aria-label': 'Build tools' });
@@ -246,10 +247,16 @@ export function createToolbar(hud) {
   // The moment they start working in the world, the chooser gets out of the way; the tool stays armed
   // and the lit dock button plus the tool pill still say what is in hand.
   const canvas = hud.ctx && hud.ctx.renderer && hud.ctx.renderer.domElement;
-  if (canvas) canvas.addEventListener('pointerdown', () => { if (state.open && state.active.tool !== 'select') closeTray({ keepArmed: true }); });
+  if (canvas) {
+    const onCanvasPointerdown = () => { if (state.open && state.active.tool !== 'select') closeTray({ keepArmed: true }); };
+    canvas.addEventListener('pointerdown', onCanvasPointerdown);
+    disposers.push(() => canvas.removeEventListener('pointerdown', onCanvasPointerdown));
+  }
 
   refreshDemand();
   refreshToolState();
-  window.addEventListener('resize', () => { positionArrow(); publishTrayHeight(); });
-  return { el, tray, dock, demand, toolstate, hints, openCategory, closeTray, toggleCategory, cycleItem, reopen, refreshDemand, onToolChanged, get openId() { return state.open; }, get active() { return state.active; }, itemBtns, catBtns };
+  const onWindowResize = () => { positionArrow(); publishTrayHeight(); };
+  window.addEventListener('resize', onWindowResize);
+  disposers.push(() => window.removeEventListener('resize', onWindowResize));
+  return { el, tray, dock, demand, toolstate, hints, openCategory, closeTray, toggleCategory, cycleItem, reopen, refreshDemand, onToolChanged, get openId() { return state.open; }, get active() { return state.active; }, itemBtns, catBtns, dispose: () => { for (const off of disposers) { try { off(); } catch (_) { /* ignore */ } } } };
 }

@@ -14,6 +14,7 @@ export function createSettings(hud) {
   const engine = ctx.engine;
   let perf = null;
   try { perf = attachPerfguard(ctx); } catch (err) { console.warn('[ui] perfguard unavailable', err); }
+  const disposers = [];
 
   // ---- time of day ----
   const timeLabel = h('b', fmtClock(world.time.hour));
@@ -143,7 +144,7 @@ export function createSettings(hud) {
   function close() { el.classList.remove('is-open'); hud.root.classList.remove('settings-open'); hud.top.settingsBtn.classList.remove('is-on'); }
   function toggle() { el.classList.contains('is-open') ? close() : open(); }
 
-  events.on('weather:set', refresh);
+  disposers.push(events.on('weather:set', refresh));
   refresh();
-  return { el, open, close, toggle, refresh, get isOpen() { return el.classList.contains('is-open'); } };
+  return { el, open, close, toggle, refresh, get isOpen() { return el.classList.contains('is-open'); }, dispose: () => { for (const off of disposers) { try { off(); } catch (_) { /* ignore */ } } } };
 }

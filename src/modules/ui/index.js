@@ -35,7 +35,7 @@ export async function init(ctx) {
   ctx.uiRoot.appendChild(root);
   ensureThumbDefs(root); // shared gradients for the catalogue thumbnails
 
-  hud = { ctx, world, events, root, visible: true };
+  hud = { ctx, world, events, root, visible: true, disposers: [] };
   /** Left column: selected-entity panel and info-view legend stack here. */
   hud.leftStack = h('div.fc-left');
   root.appendChild(hud.leftStack);
@@ -108,36 +108,41 @@ export async function init(ctx) {
   applyInputMode(root);
 
   // ---------- events ----------
+  const on = (ev, fn) => hud.disposers.push(events.on(ev, fn));
   const refreshStats = () => { hud.top.refreshStats(); hud.toolbar.refreshDemand(); if (hud.info.isOpen) hud.info.refresh(); if (hud.infoview.isOpen) hud.infoview.refresh(); };
-  events.on('sim:tick', refreshStats);
-  events.on('economy:changed', refreshStats);
-  events.on('milestone', refreshStats);
-  events.on('time:tick', () => hud.top.refreshTime());
-  events.on('time:set', () => { hud.top.refreshTime(); hud.settings.refresh(); });
-  events.on('time:speed', () => hud.top.refreshTime());
-  events.on('tool:changed', (tool, options) => {
+  on('sim:tick', refreshStats);
+  on('economy:changed', refreshStats);
+  on('milestone', refreshStats);
+  on('time:tick', () => hud.top.refreshTime());
+  on('time:set', () => { hud.top.refreshTime(); hud.settings.refresh(); });
+  on('time:speed', () => hud.top.refreshTime());
+  on('tool:changed', (tool, options) => {
     hud.toolbar.onToolChanged(tool, options);
     if (tool === 'info' && options && options.view) hud.infoview.show(options.view);
     else hud.infoview.hide();
   });
-  events.on('entity:selected', (sel) => {
+  on('entity:selected', (sel) => {
     if (sel == null) { hud.info.hide(); return; }
     hud.info.show(sel);
   });
-  events.on('notification', (a, b, c) => {
+  on('notification', (a, b, c) => {
     const n = typeof a === 'string' ? { kind: a, title: b, text: c } : a;
     hud.toasts.push(n);
   });
-  events.on('building:levelup', (b) => {
+  on('building:levelup', (b) => {
     if (b && hud.info.isOpen && hud.info.current && hud.info.current.entity === b) hud.info.refresh();
   });
-  events.on('engine:resize', () => { hud.tooltip.reposition(); applyInputMode(root); });
+  on('engine:resize', () => { hud.tooltip.reposition(); applyInputMode(root); });
 
-  window.addEventListener('resize', () => applyInputMode(root));
-  window.addEventListener('orientationchange', () => setTimeout(() => applyInputMode(root), 60));
+  const onWindowResize = () => applyInputMode(root);
+  const onOrientationChange = () => setTimeout(() => applyInputMode(root), 60);
+  window.addEventListener('resize', onWindowResize);
+  window.addEventListener('orientationchange', onOrientationChange);
+  hud.disposers.push(() => window.removeEventListener('resize', onWindowResize));
+  hud.disposers.push(() => window.removeEventListener('orientationchange', onOrientationChange));
 
   // ---------- keyboard shortcuts (keydown so modifiers are exact; camera keys stay in core Input) ----------
-  window.addEventListener('keydown', (e) => {
+  const onKeydown = (e) => {
     if (e.repeat || e.metaKey || e.ctrlKey || e.altKey || isTyping(e.target)) return;
     const code = e.code || e.key;
     let handled = true;
@@ -161,7 +166,9 @@ export async function init(ctx) {
       default: handled = false;
     }
     if (handled) e.preventDefault();
-  });
+  };
+  window.addEventListener('keydown', onKeydown);
+  hud.disposers.push(() => window.removeEventListener('keydown', onKeydown));
 
   // ---------- initial state ----------
   if (world.tool && world.tool.active && world.tool.active !== 'select') {
@@ -211,7 +218,12 @@ export function update(dt) {
 }
 
 export function dispose() {
-  if (hud) hud.root.remove();
+  if (!hud) return;
+  for (const off of hud.disposers) { try { off(); } catch (_) { /* ignore */ } }
+  hud.toolbar?.dispose();
+  hud.settings?.dispose();
+  hud.onboarding?.dispose();
+  hud.root.remove();
   hud = null;
 }
 
