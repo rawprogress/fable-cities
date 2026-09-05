@@ -32,31 +32,34 @@ scope, see `BACKLOG.md` `FUNC-2`.
 ## Stack
 
 Vite 8 + Three.js r185 + vanilla JS, Node >=20.19. A Puppeteer-driven smoke
-test (`tools/check.mjs`) plus ESLint 9 (flat config, `npm run lint`,
-`INFRA-4` shipped) are the automated checks today — no unit tests, no CI yet
-(backlogged: `TEST-1`, `TEST-2`, `INFRA-5`).
+test (`tools/check.mjs`), ESLint 9 (flat config, `npm run lint`, `INFRA-4`
+shipped), and Vitest 5 (`npm run test:unit`, `TEST-1` shipped) are the
+automated checks today — no CI yet (backlogged: `TEST-2`, `INFRA-5`).
 
 ## Test counts
 
-None yet. `TEST-1` (unit tests, Vitest) and `TEST-2` (formalize
-`tools/check.mjs` as `test:e2e`) are backlogged, not started.
+82 unit tests across 4 files under `tests/unit/` (`random`, `config`,
+`generators`, `vehicleModels` — see `TEST-1` in `BACKLOG.md` for exactly
+what each covers). `TEST-2` (formalize `tools/check.mjs` as `test:e2e`) is
+backlogged, not started.
 
 ## Pre-ship checklist
 
 See `AGENTS.md` §Pre-flight — today's real gate is `npm run lint` (config
-must not error; warnings are fine, not yet a hard gate) + `npm run build` +
-`npm run check`, all green, plus a `BACKLOG.md`/tracker update.
+must not error; warnings are fine, not yet a hard gate) + `npm run test:unit`
++ `npm run build` + `npm run check`, all green, plus a `BACKLOG.md`/tracker
+update.
 
 ## Open backlog (summary)
 
-9 open items, 1 in progress (`FUNC-2`). Full detail and IDs in
-`BACKLOG.md` — this summary was last refreshed 2026-09-05 after three
-sessions' work landed on `main` within the same window: `FUNC-1` (Chinese
-style) and `FUNC-3` (save/load) shipped independently; a second session
-shipped `SEC-2`, `INFRA-4`, `UX-1`, `UX-2`, `UX-3`, including its own merge
-resolving a `UX-2` file overlap; this session shipped `FUNC-2`'s mechanism
-+ chinese-historic proof slice (see Recent context below). Re-check the
-actual counts there before trusting this paragraph if it's been a while.
+8 open items, 1 in progress (`FUNC-2`). Full detail and IDs in
+`BACKLOG.md` — this summary was last refreshed 2026-09-05 after this
+session shipped `TEST-1` on top of several other sessions' work landing on
+`main` within the same window (see Recent context below; there were **4+
+other agent sessions concurrently active in their own locked worktrees**
+while this one ran, per `git worktree list` — none touched, none collided).
+Re-check the actual counts before trusting this paragraph if it's been a
+while, especially right now.
 
 - 🎯 Functionality: `FUNC-2` (historic-era toggle — mechanism + one
   (style, era) pair shipped, 5 pairs + roads/zoning/services remain,
@@ -64,7 +67,8 @@ actual counts there before trusting this paragraph if it's been a while.
   (Chinese style) and `FUNC-3` (save/load) shipped 2026-09-05.
 - 🎨 UI/UX: none open — `UX-1` (German landmarks), `UX-2` (German vehicle
   mix), `UX-3` (modal focus trap) all shipped 2026-09-05.
-- 🧪 Testing: `TEST-1` (unit tests), `TEST-2` (formalize e2e smoke test)
+- 🧪 Testing: `TEST-2` (formalize e2e smoke test) only — `TEST-1` (unit
+  tests) shipped 2026-09-05, this session.
 - ⚙️ Infrastructure: `INFRA-1` (rename/fork), `INFRA-5`–`INFRA-9` — the
   parity-with-Compass PM/quality initiative plus the stale-homepage-link
   finding. `INFRA-2`/`INFRA-3`/`INFRA-4` (tracker, `AGENTS.md`, ESLint)
@@ -85,6 +89,58 @@ actual counts there before trusting this paragraph if it's been a while.
   remote situation.
 
 ## Recent context
+
+### 2026-09-05 (Unit tests shipped — TEST-1; INFRA-4 confirmed already done)
+Asked to execute `INFRA-4` and `TEST-1`. Re-read this tracker first and found
+`INFRA-4` (ESLint) had already shipped 2026-09-04 in a prior session — only
+`TEST-1` was actually open, confirmed against `BACKLOG.md`'s status markers
+directly (`grep -n '^\- \['`) rather than trusting the stale mental model
+from the last session's summary paragraph.
+
+Added Vitest 5 (`vitest.config.js`, Node environment, `include:
+['tests/unit/**/*.test.js']`) and `npm run test:unit`. Read the actual
+target modules before writing anything (`src/shared/random.js`,
+`src/core/Config.js`, `src/modules/buildings/generators.js`'s `generate()`,
+`src/modules/traffic/VehicleModels.js`) rather than trusting the backlog
+item's now-slightly-stale wording (it still said "once `UX-2` lands" for the
+vehicle tables — `UX-2` had already shipped) — confirmed `generate()` has
+zero `THREE`/DOM dependency (no `import` at all in `generators.js` beyond
+its own `facadeShader.js`, which itself has none), so it and `Config` are
+directly unit-testable with no mocking. 82 tests across 4 files; see
+`BACKLOG.md`'s `TEST-1` entry for exactly what each file covers.
+
+**One real finding while writing the `random.js` tests, not a live bug but
+worth knowing:** `hash2(a, b)` is mathematically commutative for every
+integer pair — both arguments are XORed together before the only asymmetric
+step (`Math.imul` against a fixed constant), so the result only depends on
+`a ^ b`. Caught because an initially-written "is order-sensitive" test
+failed with `hash2(10,20) === hash2(20,10)`; verified it's not just that one
+pair by testing a full 20x20 grid (all equal), then wrote the test to assert
+the real, verified behavior instead of the assumed one. Checked every
+`hash2()` call site in `src/` (`grep -rn "hash2("`) — none currently swaps
+argument order at two call sites expecting different results (the ones that
+need x/z asymmetry, like `GroundControl.js`'s terrain field hash, already
+multiply by different large primes before calling `hash2`), so this isn't
+an active bug — but it IS a footgun for a future caller that assumes
+`hash2(a,b) != hash2(b,a)`. Documented in the test itself rather than
+silently "fixing" it (out of scope for a testing-only backlog item, and the
+current behavior might be intentional even if surprising).
+
+Verification: `npm run lint` — 0 errors, same 126 pre-existing warnings as
+before this session, none new (confirmed the new `tests/**/*.js` ESLint
+block doesn't introduce any). `npm run build` clean. `tools/check.mjs`
+against both `?style=chinese&era=historic` and the bare default — 0 console
+errors, all modules `ok`, run against a dev server on the (currently free)
+default port 5180, stopped immediately after.
+
+Updated `AGENTS.md`'s stack/commands/pre-flight tables to include
+`test:unit` as a real, running step (not a "once it ships" forward note
+anymore), plus a scope note on what belongs in this tier vs. `TEST-2`'s.
+
+**Left for next session:** `TEST-2` (formalize `tools/check.mjs` as
+`npm run test:e2e`) is now the only item blocking `INFRA-6` (pre-push hook).
+`INFRA-5` (CI) is separately blocked on `INFRA-1` (rename/fork — no owned
+remote to run Actions against).
 
 ### 2026-09-05 (Historic-era mechanism + chinese-historic proof slice — FUNC-2)
 Shipped in a worktree (`worktree-agent-a4cbe18a97c697e37`), merging local
