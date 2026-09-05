@@ -80,8 +80,30 @@ describe('generate() — cityEra flat "<style>-historic" dispatch key (FUNC-2)',
 
   it('an unrecognized "<style>-historic" key (style has no historic table at all) falls back to that style\'s modern table', () => {
     const modernAmerican = build('american', 'res-low', 13);
-    const historic = build('american-historic', 'res-low', 13);
+    // 'atlantis' has no modern table either, so this also exercises the second fallback rung
+    // (historicTable undefined -> baseTable undefined -> GENERATORS.american) in one assertion.
+    const historic = build('atlantis-historic', 'res-low', 13);
     expect(historic).toEqual(modernAmerican);
+  });
+
+  it('german-historic/american-historic res-low/res-high use dedicated historic recipes, not the modern table', () => {
+    for (const style of ['german', 'american']) {
+      for (const type of ['res-low', 'res-high']) {
+        const modern = build(style, type, 9);
+        const historic = build(`${style}-historic`, type, 9);
+        expect(historic).not.toEqual(modern);
+      }
+    }
+  });
+
+  it('german-historic/american-historic com-low/com-high/office/ind (no dedicated historic recipe for these zone types yet) fall back to that style\'s modern table', () => {
+    for (const style of ['german', 'american']) {
+      for (const type of ['com-low', 'com-high', 'office', 'ind']) {
+        const modern = build(style, type, 13);
+        const historic = build(`${style}-historic`, type, 13);
+        expect(historic).toEqual(modern);
+      }
+    }
   });
 });
 

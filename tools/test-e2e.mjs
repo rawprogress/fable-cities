@@ -28,6 +28,8 @@ const TARGETS = [
   { label: 'german', query: '?style=german' },
   { label: 'chinese', query: '?style=chinese' },
   { label: 'chinese-historic', query: '?style=chinese&era=historic' },
+  { label: 'german-historic', query: '?style=german&era=historic' },
+  { label: 'american-historic', query: '?style=american&era=historic' },
 ];
 
 function getFreePort() {

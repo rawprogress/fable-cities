@@ -102,6 +102,50 @@ while, especially right now.
 
 ## Recent context
 
+### 2026-09-05 (PAUSED — mid-merge, waiting on a concurrent session's uncommitted work)
+**Session paused here at Erik's request** (needed to prioritize another
+session). Picking this back up: re-read this entry, then just check
+`git status` in the main checkout — if `BACKLOG.md` is clean, do the merge
+below now; if it's still dirty, keep waiting rather than forcing past it.
+
+**What's done:** `CitySphere` v0.10.0 fresh-start snapshot already pushed
+and verified on GitHub (`https://github.com/ehjerpe447/CitySphere`, single
+root commit, tag `v0.10.0`) — see the "CitySphere v0.10.0" entry below for
+full detail. That part of the work is complete and live; nothing more to do
+there.
+
+**What's blocked:** the *documentation* of that decision (`AGENTS.md`
+sticky decision, `BACKLOG.md`'s `INFRA-1` marked `[~]`, this file's own
+summary/pitfalls updates) is committed on branch `worktree-citysphere-decision`
+(worktree at `.claude/worktrees/citysphere-decision` if still present) but
+**not yet merged into `main`**. Merging it requires touching `BACKLOG.md`,
+which currently has **uncommitted changes from a concurrent session** in
+this shared checkout — a naming-research effort (`INFRA-10`) that produced
+three finalist names (`Urbanheim`, `Critloop`, `Blindscore`, none of them
+`CitySphere`) and left the final pick to Erik. `git stash` on that file was
+blocked (correctly) to protect their in-progress work, so this session
+stopped and asked rather than forcing past it. Erik's instruction: **wait
+for that session to finish, then merge.**
+
+**To resume, once `BACKLOG.md` is clean (committed by the other session):**
+1. Merge `worktree-citysphere-decision` into `main` (`git merge --no-ff`).
+2. **Reconcile `BACKLOG.md`'s `INFRA-1` entry by hand** rather than trusting
+   an automatic merge — the two branches tell genuinely different stories
+   about naming status (this branch says "CitySphere chosen, snapshot
+   pushed"; the other says "not yet decided, three finalists, blocked on
+   `INFRA-10`") and both are true simultaneously: Erik picked `CitySphere`
+   directly in conversation for an immediate snapshot while separately
+   saying "naming work is ongoing" — which anticipates exactly this other,
+   still-open research thread. The merged text should say both things
+   honestly, not silently pick one narrative. Keep the other session's
+   `INFRA-10` item intact.
+3. Run the full gate (`lint`/`test:unit`/`build`/`test:e2e`) on the merged
+   tree before considering it done.
+4. Clean up `.claude/worktrees/citysphere-decision` and its branch.
+5. Report back to Erik, including the `INFRA-10`/`CitySphere` naming
+   tension — that's still his call to reconcile, not something to resolve
+   silently in the backlog text.
+
 ### 2026-09-05 (PAUSED mid-FUNC-2 — handoff for whoever resumes this)
 Asked to "Finish FUNC-2" (the historic-era toggle epic). Split the remaining
 scope into parallel worktree agents; then asked to pause to prioritize
@@ -203,6 +247,99 @@ for that session to finish, then merge.**
 5. Report back to Erik, including the `INFRA-10`/`CitySphere` naming
    tension — that's still his call to reconcile, not something to resolve
    silently in the backlog text.
+
+### 2026-09-05 (FUNC-2: german-historic + american-historic res-low/res-high + non-motorized traffic mode)
+Asked to ship the two hardest remaining `FUNC-2` (style, era) pairs —
+german-historic (13th-15th century Fachwerk) and american-historic (~19th
+century frontier) — flagged from the start as needing an actual traffic-mode
+design, not a fleet-mix swap like chinese-historic got, since both eras
+predate motor vehicles outright.
+
+**Traffic:** two new horse-drawn `VehicleModels.js` kinds, `wagon` and
+`cart`, each with the horse baked into its own nose (no support in
+`TrafficSim` for two independently-simulated bodies per vehicle; a
+standalone lone-rider kind was considered and dropped since every kind's
+wheel machinery — `axlesOf()`, `Renderer.js`'s wheel-sync loop, `bakeWheels()`
+— assumes front/rear wheel axles, which a bare horse doesn't have).
+`STYLE_VEHICLE_WEIGHTS['german-historic']`/`['american-historic']` zero
+every existing id (rickshaw included — anachronistic for both) and split the
+spawn mix between the two new kinds.
+
+**Two real bugs found and fixed during verification, not just the intended
+feature:**
+1. The German recipes' roof pitch was authored in radians fed straight into
+   `Math.tan()`; the first pass (1.05-1.35 rad) blew up into an ~18 m
+   spike-roof on an 8 m house — caught with a standalone `generate()` sanity
+   script (no browser needed, `node --check` + a synthetic `rng`/`lot`),
+   which is a much faster way to sanity-check a procedural recipe's
+   dimensions than iterating on screenshots. Fixed to 0.90-1.10 rad.
+2. `Renderer.js` built an `InstancedMesh` pair for every `VEHICLE_IDS` entry
+   unconditionally regardless of `cityStyle`/`cityEra` — adding `wagon`/
+   `cart` this way would have put 6 new always-invisible meshes into every
+   city's scene graph, including modern ones. Fixed with a new
+   `activeVehicleIds()` helper (`VehicleModels.js`), deliberately scoped to
+   just the two new ids rather than a general "skip every 0-weight id" rule
+   (which would have also changed `rickshaw`'s pre-existing always-built
+   behavior for other styles — not this session's job to fix). Verified
+   bare-default `Mesh` count in `tools/check.mjs` is 757 both before and
+   after this session's changes.
+
+**Buildings** (`generators.js`, res-low/res-high only — com-low is
+remaining scope, matching FUNC-1/chinese-historic's own established
+minimum): `houseGermanHistoric`/`apartmentGermanHistoric` — jettied Fachwerk
+over a rubble-stone ground floor (`timberFloorFace()`, a per-floor variant
+of the existing `halfTimberFront()` so each storey can cantilever further
+than the one below), steep thatch-or-tile roof. `houseAmericanHistoric`/
+`apartmentAmericanHistoric` — clapboard house with a full-width porch; an
+Old West false-front Main Street building over a boardwalk.
+
+**Also fixed, found while verifying screenshots would actually show "no
+cars":** `src/demo/cars.js`'s static parked-vehicle decoration (a separate
+code path from live traffic) had no `cityEra` awareness at all — its
+off-street parking lots and the rail-station forecourt would still be
+modern cars in an otherwise horse-and-cart street. Added a `cityEra`
+parameter + `addParkedWagon()`. Confirmed but explicitly NOT fixed (out of
+scope, documented in `BACKLOG.md`): `src/modules/props/PropScatter.js`'s
+independent roadside car-scattering table is a third, separate system and
+still isn't era-aware — curbside parked cars from that system will still
+appear in these two pairs' screenshots.
+
+**Zoning UI:** `office`/`ind` hidden from the zoning palette specifically
+for `german`/`american`+historic (`toolbar.js`'s new `itemsOf(cat)` filter,
+applied everywhere the tray reads `cat.items`) — NOT `chinese`+historic,
+which keeps its documented fallback-to-modern-American behavior for those
+two zone types. UI-level only; a cell already painted before this shipped
+still renders through the existing fallback chain.
+
+**Concurrency:** another session merged chinese-historic com-low/com-high +
+a style-independent historic road surface + `TEST-1`/`TEST-2` (Vitest unit
+tests, `test:e2e`) to `main` while this session was in flight. Merged
+`main` in before finishing; the only real conflict was `generators.js`
+(resolved by keeping both sides' new recipes and merging the `GENERATORS`
+table). One test, `tests/unit/generators.test.js`'s "unrecognized
+`<style>-historic` key falls back" case, used `'american-historic'` as its
+example of a style with no historic table — no longer true after this
+session, so repointed at a genuinely nonexistent style and added two new
+cases covering this session's own fallback behavior. `tools/test-e2e.mjs`
+got `german-historic`/`american-historic` added to `TARGETS` per its own
+doc comment instructing exactly that.
+
+Verification: `npm run lint` (0 errors, same 126 pre-existing warnings) /
+`npm run test:unit` (84/84) / `npm run build` / `npm run test:e2e` (all 6
+targets `OK`, including the two new ones) all clean. `node tools/check.mjs`
+against both new pairs + `chinese-historic` + bare default: 0 console
+errors, all modules `ok`. Vehicle-fleet correctness verified by directly
+querying `world.traffic.list` (not just eyeballing a screenshot) — both new
+pairs are 100% `wagon`/`cart`, zero cars/scooters/rickshaws;
+chinese-historic and the modern baseline unaffected.
+
+**Left for next session:** `com-low`/`com-high` for these two pairs (same
+minimum-scope pattern as everywhere else); whether `res-high` itself should
+be capped lower for a historic era; services/economy reinterpretation
+(american-historic's demo city runs a much larger deficit than the modern
+baseline — not a bug, just modern services costed against a much smaller
+period-appropriate tax base, see `BACKLOG.md` `FUNC-2`); the
+`PropScatter.js` curbside-car gap noted above.
 
 ### 2026-09-05 (E2E test tier shipped — TEST-2)
 Asked to execute `TEST-2`. Read `tools/check.mjs` first: it's a single-URL

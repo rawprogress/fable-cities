@@ -12,6 +12,16 @@
  * street's "parked car" slot is a scooter/e-bike more often than not; UX-2 (German) added a
  * style-keyed hatchback/van silhouette split. Add a new style to the same tables/branches rather
  * than inventing a parallel mechanism.
+ *
+ * cityEra awareness (FUNC-2): `addParkedCar` also takes a trailing `cityEra` argument. Without it,
+ * this file's static "parking lot filler" would be the one visibly anachronistic leftover in an
+ * otherwise motor-vehicle-free german-historic/american-historic street — TrafficSim/VehicleModels
+ * cover the *moving* fleet for that axis, but this module (parked decoration, not simulated
+ * traffic) is a separate code path those changes don't touch on their own. `'historic'` for the
+ * german/american styles swaps the whole car/scooter slot for a parked wagon (addParkedWagon
+ * below) — built from this file's own box/cyl primitives rather than reusing
+ * traffic/VehicleModels.js's shell builders, which target a different geometry pipeline
+ * (BufferGeometry for the instanced traffic renderer, not this file's merged-mesh `props` bucket).
  */
 import { box, cyl, at, lin } from './gfx.js';
 
@@ -66,6 +76,23 @@ function addParkedScooter(b, rng, x, y, z, yaw) {
   wheel(b, x, y, z, yaw, -L * 0.36, 0, wheelR, 0.09);
 }
 
+/** A parked wagon with a resting horse — the historic-era stand-in for the whole car/scooter slot
+ *  (FUNC-2, german-historic / american-historic). Kept deliberately simple: a plank bed, low side
+ *  rails, two wheels and a boxy resting horse, using only this file's own box/wheel primitives. */
+function addParkedWagon(b, rng, x, y, z, yaw) {
+  const WOOD = lin('#5c4128'), WOOD_DK = lin('#3c2c1c'), HORSE = lin('#4a3323');
+  const L = 2.8 + rng() * 1.2, W = 1.5, wheelR = 0.40;
+  const bedY = y + wheelR * 1.05;
+  b.push('paint', at(box(L, 0.10, W, 1.0, WOOD), x, bedY, z, yaw));                                   // bed floor
+  for (const sc of [-1, 1]) {
+    const so = off(yaw, 0, W * 0.48 * sc);
+    b.push('metal', at(box(L, 0.32, 0.05, 1.0, WOOD_DK), x + so.dx, bedY + 0.20, z + so.dz, yaw));    // side rails
+  }
+  for (const sa of [-1, 1]) wheel(b, x, y, z, yaw, L * 0.26 * sa, W * 0.5 + 0.06, wheelR, 0.10);
+  const ho = off(yaw, L * 0.5 + 1.05, 0);
+  b.push('paint', at(box(1.5, 0.62, 0.42, 1.0, HORSE), x + ho.dx, y + 0.62, z + ho.dz, yaw));         // horse body, resting
+}
+
 /**
  * @param {*} b     geometry bucket
  * @param {*} rng   seeded rng
@@ -75,8 +102,12 @@ function addParkedScooter(b, rng, x, y, z, yaw) {
  *   scooter/e-bike and skews the paint palette (FUNC-1); 'german' shifts the car silhouette split
  *   toward more small hatchbacks and fewer vans, matching the live traffic sim's fleet-mix override
  *   (UX-2). Defaults to 'american'.
+ * @param {string} [cityEra] world.cityEra — 'historic' for 'german'/'american' replaces the whole
+ *   car/scooter slot with a parked wagon (FUNC-2); every other style/era combination is unaffected.
+ *   Defaults to 'modern'.
  */
-export function addParkedCar(b, rng, x, y, z, yaw, cityStyle = 'american') {
+export function addParkedCar(b, rng, x, y, z, yaw, cityStyle = 'american', cityEra = 'modern') {
+  if (cityEra === 'historic' && (cityStyle === 'german' || cityStyle === 'american')) { addParkedWagon(b, rng, x, y, z, yaw); return; }
   if (rng() < (SCOOTER_SHARE[cityStyle] ?? SCOOTER_SHARE.american)) { addParkedScooter(b, rng, x, y, z, yaw); return; }
   const paint = (PAINT_BY_STYLE[cityStyle] || PAINT)[(rng() * (PAINT_BY_STYLE[cityStyle] || PAINT).length) | 0];
   const kind = rng();
