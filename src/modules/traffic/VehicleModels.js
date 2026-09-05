@@ -113,9 +113,31 @@ export const VEHICLE_SPECS = {
     roof: 3.12, floor: 0.60, winLo: 1.44, winHi: 2.42, doorsZ: [3.55, -1.55],
     weight: 0.03, dualRear: true, vmax: 0.78,
   },
+  // FUNC-1: the fleet's first two-wheeler. A flat baseline `weight` keeps a small ambient presence
+  // in every city (matching a real minority share of scooters/mopeds on any street); the
+  // cityStyle-keyed STYLE_VEHICLE_WEIGHTS table below is what pushes it to a dominant share for
+  // 'chinese'. Body built from plain boxes in scooterShell() rather than the loft pipeline the car/
+  // van/truck/bus shells use — a scooter's silhouette doesn't need it.
+  scooter: {
+    id: 'scooter', kind: 'bike', len: 1.90, wid: 0.64, fo: 0.42, ro: 0.42, wheelR: 0.27, wheelW: 0.075,
+    weight: 0.10, vmax: 0.85,
+  },
 };
 
 export const VEHICLE_IDS = Object.keys(VEHICLE_SPECS);
+
+/**
+ * cityStyle-keyed traffic-mix overrides (FUNC-1). A style entry lists the ids it wants to
+ * re-weight; any id it omits falls back to that id's flat VEHICLE_SPECS[id].weight, and a style
+ * with no entry here falls back to the flat table entirely — the same incremental-rollout shape as
+ * the GENERATORS dispatch pattern in src/modules/buildings/generators.js (see this repo's
+ * AGENTS.md). TrafficSim.js's typeTable() is keyed by world.cityStyle and consults this table.
+ * UX-2 (German vehicle mix, still open) should add a 'german' entry here rather than inventing a
+ * parallel mechanism.
+ */
+export const STYLE_VEHICLE_WEIGHTS = {
+  chinese: { scooter: 0.50, sedan: 0.24, hatchback: 0.14, suv: 0.05, van: 0.04, truck: 0.02, bus: 0.01 },
+};
 
 /** Wheel z positions (axle centres). */
 export function axlesOf(spec) {
@@ -559,6 +581,45 @@ function truckShell(b, spec, res, M, lod) {
   return { axles, sillBase, hw0, hz };
 }
 
+// ---------------------------------------------------------------- bike (scooter / e-bike)
+// FUNC-1: the Chinese cityStyle traffic mix leans heavily on two-wheelers, so this is the fleet's
+// first non-car/box/truck/bus body. Built from plain boxes rather than the rounded-rect loft
+// pipeline the shells above use — a scooter's silhouette is simple enough that the loft machinery
+// would be pure overhead. The generic wheel-placement code in Renderer.js (shared by every vehicle
+// kind) still draws a wheel on each side of every axle, which is correct for a car's track but
+// doubles up a scooter's single-track wheel; left as-is since the two wheels sit close enough
+// together (spec.wid is narrow) that it reads as one slightly wide tyre from normal camera
+// distances — a known simplification, not a bug, for a background prop vehicle.
+
+function scooterShell(b, spec, res, M, lod) {
+  const detail = lod === 0;
+  const axles = axlesOf(spec);
+  const hw = spec.wid * 0.5;
+  const hz = spec.len * 0.5;
+  const deckY = spec.wheelR * 0.62;
+  b.box(0, deckY, -hz * 0.10, hw * 1.55, 0.05, spec.len * 0.40, PAINT);                 // step-through footboard
+  b.box(0, deckY + 0.32, hz - 0.20, hw * 1.30, 0.60, 0.12, PAINT);                       // front leg-shield
+  b.box(0, deckY + 0.46, hz - 0.10, hw * 0.75, 0.13, 0.07, (f) => (f === 4 ? LAMP_F : TRIM)); // headlamp
+  b.box(0, deckY + 0.92, hz - 0.28, hw * 1.5, 0.05, 0.05, TRIM);                         // handlebar
+  if (detail) for (const s of [-1, 1]) b.box(s * hw * 0.82, deckY + 1.02, hz - 0.30, 0.05, 0.16, 0.05, TRIM); // mirrors
+  const SEAT = { color: lin(0x17181a), metal: 0.02, rough: 0.75 };
+  b.box(0, deckY + 0.62, -hz * 0.40, hw * 1.15, 0.16, spec.len * 0.32, SEAT);            // seat over the rear wheel
+  b.box(0, deckY + 0.30, -hz * 0.35, hw * 1.35, 0.42, spec.len * 0.30, PAINT);           // side panel under the seat
+  b.box(0, deckY + 0.55, -hz + 0.06, hw * 0.55, 0.10, 0.06, (f) => (f === 5 ? LAMP_R : TRIM)); // tail lamp
+  const frontZ = axles[0].z, rearZ = axles[1].z;
+  b.box(0, spec.wheelR * 1.55, frontZ, hw * 1.25, 0.06, spec.wheelR * 1.3, TRIM);        // front mudguard
+  b.box(0, spec.wheelR * 1.70, rearZ - spec.wheelR * 0.3, hw * 1.2, 0.06, spec.wheelR * 1.1, TRIM); // rear mudguard/rack
+  if (detail) {
+    const RIDER_SHIRT = { color: lin(0x3c5a86), metal: 0, rough: 0.85 };
+    const HELMET = { color: lin(0x1c1f22), metal: 0.05, rough: 0.35 };
+    b.box(0, deckY + 1.05, -hz * 0.30, hw * 0.9, 0.62, 0.42, RIDER_SHIRT);               // rider torso
+    b.box(0, deckY + 1.48, -hz * 0.22, 0.34, 0.32, 0.34, HELMET);                        // helmeted head
+  } else {
+    bakeWheels(b, spec, axles);
+  }
+  void res; void M;
+}
+
 // ---------------------------------------------------------------- bus
 
 function busShell(b, spec, res, M, lod) {
@@ -673,6 +734,8 @@ export function buildVehicleGeometry(id, lod = 0) {
     vanShell(b, spec, res, M + 1, lod);
   } else if (spec.kind === 'truck') {
     truckShell(b, spec, res, M, lod);
+  } else if (spec.kind === 'bike') {
+    scooterShell(b, spec, res, M, lod);
   } else {
     busShell(b, spec, res, M + 2, lod);
   }

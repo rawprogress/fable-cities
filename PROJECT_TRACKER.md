@@ -10,9 +10,15 @@ A browser-based city builder in Three.js + Vite, plain ES modules (no
 TypeScript) — a fork of `rawprogress/fable-cities` (MIT). The player either
 grows an empty seeded map or watches a scripted demo city. Has a
 `cityStyle` mechanism (`american` default) that lets building recipes vary
-by architectural style — see `ARCHITECTURE.md` §5. `german` is now complete
+by architectural style — see `ARCHITECTURE.md` §5. `german` is complete
 across all six zone types (`res-low`, `res-high`, `com-low`, `com-high`,
-`office`, `ind`); `chinese` is backlogged as `FUNC-1`, not started.
+`office`, `ind`). `chinese` (`FUNC-1`) covers `res-low`/`res-high`/`com-low`/
+`com-high` (point-tower massing, pale tile + glass curtain, AC units,
+recessed balconies), a pagoda/paifang/temple landmark pass, and a
+scooter-heavy traffic mix confirmed live (~47% of a Chinese demo city's
+vehicles vs ~10% American) — `office`/`ind` still fall back to American, and
+the demo city's *parked* (static) vehicles aren't wired to the new
+`cityStyle` param on `addParkedCar` yet, only moving traffic is.
 
 ## Stack
 
@@ -62,6 +68,83 @@ while.
   remote situation.
 
 ## Recent context
+
+### 2026-09-05 (Chinese cityStyle — buildings, landmarks, vehicle mix — FUNC-1)
+Shipped the bulk of `FUNC-1` in a worktree (`worktree-func1-chinese`, this
+session ran as `agent-ae3999c7f33be3a10`), merging in local `main` first
+(the auto-created worktree branch had been forked before the BUG-1/BUG-2/
+BUG-3/BUG-4/BUG-5/BUG-6/SEC-1 merges landed).
+
+- **Buildings** (`src/modules/buildings/generators.js`): added `'chinese'`
+  to `GENERATORS` for `res-low`, `res-high`, `com-low`, `com-high` — point-
+  tower massing (tall narrow footprint), pale ceramic-tile cladding + AC
+  condensers + recessed loggia balconies on the lower portion, a clean
+  glass-curtain shaft above (glass share scales with level, ~30-70% of
+  the height depending on zone type/level). `office`/`ind` intentionally
+  left falling back to American, per the sticky decision — though note
+  German's `office`/`ind` recipes have since shipped, which makes that
+  sticky decision's exact wording in `AGENTS.md` stale for German (not
+  fixed here — out of scope, flagged in `BACKLOG.md`).
+- **Menu** (`src/modules/menu/index.js`): added `'chinese'` to `STYLES`;
+  fixed `currentStyle` to check the `STYLES` array instead of a hardcoded
+  `=== 'german'` string.
+- **Config bug fix** (`src/core/Config.js`): `?style=` was hardcoded to
+  only ever let `'german'` through (`=== 'german' ? 'german' :
+  'american'`), silently discarding every other value including
+  `?style=chinese`. The sticky decision's "`world.cityStyle` accepts any
+  string" was already false before this session — fixed to `p.get('style')
+  || 'american'`, matching what `AGENTS.md`/`ARCHITECTURE.md` already
+  claimed was true.
+- **Landmarks** (`src/demo/Landmarks.js`): first `cityStyle`-aware pass in
+  this file. `'cathedral'` pad → pagoda + a paifang gate offset 26 m in
+  front of it (they were originally placed concentric with the pagoda and
+  visually fused — caught by screenshot review, fixed with an offset).
+  `'townhall'` pad → a small temple courtyard (red hall, colonnade,
+  perimeter wall, incense burner). Other landmark kinds keep their generic
+  forms regardless of style. Hit a material-modulation bug: `'brick'`/
+  `'concrete'` are "albedo-carrying" materials in `gfx.js` (vertex colour
+  MODULATES a fixed base colour), not "colour-carrying" like `'paint'`
+  (white base, vertex colour IS the albedo) — using `'brick'` for the
+  pagoda's lacquer-red body tiers rendered them almost black. Fixed by
+  switching those tiers to `'paint'`.
+- **Vehicle mix** — the part that needed the most cross-file judgment.
+  `src/modules/traffic/VehicleModels.js` gained the fleet's first
+  two-wheeler (`scooter`, `kind:'bike'`, plain-box body rather than the
+  loft pipeline the car/van/truck/bus shells use) and a
+  `STYLE_VEHICLE_WEIGHTS` cityStyle-keyed override table. That table would
+  have been **dead code** without also touching
+  `src/modules/traffic/TrafficSim.js` (`typeTable()` memoized per-style
+  instead of once globally, `_pickType()` passes `this.world.cityStyle`)
+  and `src/modules/traffic/Renderer.js` (`lampOffsets()` needed a `'bike'`
+  branch — the glare code unconditionally indexes `lamps.head[0..1]`/
+  `tail[0..1]`, so an unhandled kind would have thrown). Both are in the
+  same `traffic` module as the named `VehicleModels.js` file, not a
+  separate one, so touched them rather than shipping an inert table.
+  Verified live via `world.traffic.list` histogram: `?style=chinese` → 424/
+  900 (47%) scooters; `?style=american` → 94/900 (10%). `src/demo/cars.js`
+  (static parked vehicles) got the same style-keyed mechanism
+  (`addParkedCar(..., style)`), but its callers (`DistrictGround.js`,
+  `Infrastructure.js`) are **not** updated to pass `world.cityStyle`
+  through — out of this item's named-file scope, left as a ~15 min
+  follow-up in `BACKLOG.md`.
+
+**Verification:** `npm run build` clean; `tools/check.mjs` against
+`?style=chinese`, `?style=german` and the American default all exit 0 with
+zero console errors and every module `ok`. `tools/shot.mjs` screenshots
+(`shots/chinese-style/`, gitignored) confirm point towers, the pagoda +
+paifang gate, the temple courtyard, and AC units/recessed balconies
+up close — one screenshot round caught the paifang/pagoda overlap and the
+brick-material bug above before they shipped.
+
+**Left for next session / FUNC-2:** the two `addParkedCar` call sites
+above; Chinese `office`/`ind` recipes if that scope is revisited; and per
+the original dispatching brief, `FUNC-2` (Chinese colonial-era variant)
+should know the modern `'chinese'` key is a **flat string key** in
+`GENERATORS`/`VEHICLE_SPECS`/`STYLE_VEHICLE_WEIGHTS` (not nested under a
+shared "chinese" namespace with era as a second level) — so a colonial
+variant will need either a new flat key (e.g. `'chinese-colonial'`) or the
+nested-key redesign `FUNC-2`'s own backlog text already flags as an open
+question.
 
 ### 2026-09-04 (German cityStyle complete — com-high, office, ind)
 Shipped the last three of six zone-type recipes for `cityStyle='german'`,

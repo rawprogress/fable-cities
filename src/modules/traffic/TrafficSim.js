@@ -11,7 +11,7 @@
  * Pedestrians walk the sidewalk lanes and wait at the kerb until the crossing is clear.
  */
 import { polyAt } from './LaneNetwork.js';
-import { VEHICLE_SPECS, VEHICLE_IDS } from './VehicleModels.js';
+import { VEHICLE_SPECS, VEHICLE_IDS, STYLE_VEHICLE_WEIGHTS } from './VehicleModels.js';
 
 const KIND = { car: 'car', box: 'van', truck: 'truck', bus: 'bus' };   // vocabulary the audio module asked for
 
@@ -30,13 +30,25 @@ function idmAccel(v, v0, gap, dv, aMax) {
   return aMax * (free - inter);
 }
 
-let TYPE_TABLE = null;
-function typeTable() {
-  if (TYPE_TABLE) return TYPE_TABLE;
+// cityStyle-keyed traffic mix (FUNC-1): one memoized table per world.cityStyle rather than a
+// single module-level constant, so a Chinese city's spawn weights (heavier two-wheeler share, see
+// VehicleModels.js's STYLE_VEHICLE_WEIGHTS) differ from an American/German one's. A style with no
+// entry in STYLE_VEHICLE_WEIGHTS falls back to every id's flat VEHICLE_SPECS[id].weight, which is
+// exactly the previous style-agnostic behaviour.
+const TYPE_TABLES = new Map();
+function typeTable(style) {
+  let tbl = TYPE_TABLES.get(style);
+  if (tbl) return tbl;
+  const overrides = STYLE_VEHICLE_WEIGHTS[style];
   let sum = 0;
-  TYPE_TABLE = VEHICLE_IDS.map((id) => { sum += VEHICLE_SPECS[id].weight; return { id, cum: sum }; });
-  TYPE_TABLE.total = sum;
-  return TYPE_TABLE;
+  tbl = VEHICLE_IDS.map((id) => {
+    const w = overrides && overrides[id] != null ? overrides[id] : VEHICLE_SPECS[id].weight;
+    sum += w;
+    return { id, cum: sum };
+  });
+  tbl.total = sum;
+  TYPE_TABLES.set(style, tbl);
+  return tbl;
 }
 
 export class TrafficSim {
@@ -132,7 +144,7 @@ export class TrafficSim {
 
   // ------------------------------------------------------------------ spawning
   _pickType() {
-    const tbl = typeTable();
+    const tbl = typeTable(this.world.cityStyle);
     const r = this.rng() * tbl.total;
     for (const t of tbl) if (r <= t.cum) return t.id;
     return tbl[0].id;

@@ -64,6 +64,13 @@ function lampOffsets(spec) {
     return { head: [[-hw * 0.70, 1.02, spec.cabZ[1]], [hw * 0.70, 1.02, spec.cabZ[1]]],
       tail: [[-hw * 0.78, spec.boxBottom - 0.20, spec.boxZ[0]], [hw * 0.78, spec.boxBottom - 0.20, spec.boxZ[0]]] };
   }
+  if (spec.kind === 'bike') {
+    // single centred headlamp/taillight (not paired like a car) — the glare/beam code below indexes
+    // lamps.head[0..1] and lamps.tail[0..1] unconditionally, so both slots repeat the same point.
+    const headY = spec.wheelR * 0.62 + 0.46, tailY = spec.wheelR * 0.62 + 0.55;
+    return { head: [[0, headY, hz - 0.10], [0, headY, hz - 0.10]],
+      tail: [[0, tailY, -hz + 0.06], [0, tailY, -hz + 0.06]] };
+  }
   return { head: [[-hw * 0.68, spec.floor + 0.26, hz], [hw * 0.68, spec.floor + 0.26, hz]],
     tail: [[-hw * 0.72, spec.winLo - 0.42, -hz], [hw * 0.72, spec.winLo - 0.42, -hz]] };
 }

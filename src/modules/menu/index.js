@@ -37,6 +37,7 @@ const QUALITIES = [
 const STYLES = [
   ['american', 'American', 'Shingle & hip roofs, attached garages, wide lawns.'],
   ['german', 'German', 'Steep tiled roofs, rendered facades, shuttered windows.'],
+  ['chinese', 'Chinese', 'Point towers, tiled podiums, glass-curtain shafts.'],
 ];
 
 let root = null;
@@ -71,7 +72,7 @@ export function showStartScreen(ctx, opts = {}) {
   const reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   const restored = readStore();
   const currentQuality = config.quality || 'high';
-  const currentStyle = config.cityStyle === 'german' ? 'german' : 'american';
+  const currentStyle = STYLES.some(([id]) => id === config.cityStyle) ? config.cityStyle : 'american';
   const seed0 = clampSeed(restored && Number.isFinite(restored.seed) ? restored.seed : config.seed);
   const name0 = (restored && restored.cityName) || '';
 

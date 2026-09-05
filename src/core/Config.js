@@ -5,7 +5,9 @@
  *   ?time=14.5     starting hour of day (0-24)
  *   ?cam=city      camera preset (aerial | city | street | skyline | closeup or a demo-defined preset)
  *   ?quality=high  low | medium | high | ultra
- *   ?style=german  american | german architectural style for procedural buildings (default american)
+ *   ?style=german  american | german | chinese architectural style for procedural buildings, or any
+ *                  other string — GENERATORS (buildings module) falls back to the American recipe
+ *                  table per zone type for anything it doesn't recognize (default american)
  *   ?paused=1      start with simulation paused
  *   ?focus=a,b     only load the listed modules (for isolated development)
  *   ?weather=clear clear | cloudy | rain | fog | snow
@@ -29,7 +31,13 @@ export class Config {
     this.time = float(p.get('time'), 14.0);
     this.cam = p.get('cam') || 'city';
     this.quality = QUALITY[p.get('quality')] ? p.get('quality') : 'high';
-    this.cityStyle = p.get('style') === 'german' ? 'german' : 'american';
+    // Any style string is accepted — the buildings module's GENERATORS table falls back to the
+    // American recipe per zone type for a style it doesn't recognize (see this repo's AGENTS.md
+    // sticky decision on the GENERATORS dispatch pattern). Previously this only ever let 'german'
+    // through and silently forced everything else back to 'american', which meant ?style=chinese
+    // (and any future style) could never reach world.cityStyle via the URL — only the start-screen
+    // menu path (src/main.js's choice.cityStyle) bypassed it. Fixed as part of FUNC-1.
+    this.cityStyle = p.get('style') || 'american';
     this.paused = p.get('paused') === '1';
     this.focus = p.get('focus') ? p.get('focus').split(',').map((s) => s.trim()).filter(Boolean) : null;
     this.weather = p.get('weather') || 'clear';
