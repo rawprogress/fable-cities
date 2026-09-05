@@ -80,6 +80,27 @@ const MATERIAL_DEFS = {
   verge: { set: 'concrete', tile: 1.6, color: 0x7c7a74, roughness: 0.80, normalScale: 0.5, plain: true, coat: 0.06, coatR: 0.42, wetRough: 0.24, wetAlb: 0.78 },
 };
 
+/**
+ * `world.cityEra === 'historic'` (FUNC-2): the carriageway surface for `asphalt_local`/`_avenue`/`_highway`
+ * swaps from tarmac to cobblestone setts — painted lane lines are handled separately (`uMarkings`, see
+ * the GLSL above), this only changes what the road is paved WITH. Reuses the same `cobble` texture set
+ * (ambientCG PavingStones128) the `path` pedestrian material already uses — `MANIFEST.md` documents that
+ * set as intended for exactly this ("old-town streets ... cobblestones"), so no new asset download is
+ * needed. One shared def for all three carriageway widths is a deliberate, honest simplification (per
+ * BACKLOG.md FUNC-2) rather than a dirt/cobble split the road-type hierarchy doesn't cleanly support.
+ * `asphalt` is kept from the base def (so the type-specific lamp/lane uniforms below are unaffected);
+ * `grain: 0` disables the baked asphalt-aggregate detail sampling (`pivot`/`aggTile` become inert) since
+ * cobble relief comes from its own normal map, not tarmac chip grain.
+ */
+const HISTORIC_SURFACE = {
+  set: 'cobble', tile: 2.4,
+  // warm grey-brown stone sett, a shade darker/earthier than the pedestrian path's own tint so the
+  // carriageway still reads as the more heavily-worn, cart-rutted surface next to the footway
+  color: 0x8c8072, roughness: 0.80, normalScale: 1.05, detail: 0.5, grain: 0,
+  coat: 0.05, coatR: 0.55, wetRough: 0.34, wetAlb: 0.70,
+};
+const HISTORIC_SURFACE_KEYS = new Set(['asphalt_local', 'asphalt_avenue', 'asphalt_highway']);
+
 
 /** Shared by the asphalt and paved shaders: varyings, night/lamp uniforms and the analytic lamp lighting. */
 const GLSL_WET_DECL = /* glsl */ `
@@ -205,6 +226,10 @@ uniform float uGrain;
 uniform float uPivot;
 uniform sampler2D uAgg;
 uniform vec2 uAggScale;
+// world.cityEra === 'historic' (FUNC-2): painted thermoplastic lines/stop-bars/crosswalks/arrows are a
+// 20th-century invention, so a historic road's material is built with this at 0 — it is fixed for the
+// whole session (era never changes mid-game, same as cityStyle), never toggled at runtime.
+uniform float uMarkings;
 
 float rd_box1(float x, float a, float b, float aa) {
   return smoothstep(a - aa, a + aa, x) * (1.0 - smoothstep(b - aa, b + aa, x));
@@ -423,8 +448,10 @@ vec4 rdInfo = texture2D(uInfoTex, vec2((vSeg + 0.5) / ${INFO_SLOTS.toFixed(1)}, 
     // stop bars, zebras and arrows are repainted far more often than lane lines — keep them ≥ 0.8 so they
     // survive the 60 m showcase distance instead of dissolving into the tarmac
     float wearM = 0.80 + 0.20 * smoothstep(0.15, 0.85, wearN);
-    // vDark on asphalt is the transition-pad paint fade (0 on ordinary segments)
-    roadPaint = clamp(max(paint * wear, marks * wearM), 0.0, 1.0);
+    // vDark on asphalt is the transition-pad paint fade (0 on ordinary segments). uMarkings zeroes every
+    // painted mark at once (lines, stop bars, crosswalks, arrows) for a historic-era road — everything
+    // downstream that reads roadPaint (colour mix, roughness, detail-normal fade) goes with it for free.
+    roadPaint = clamp(max(paint * wear, marks * wearM), 0.0, 1.0) * uMarkings;
     float yf = paint > 0.001 ? clamp(rdYellow / paint, 0.0, 1.0) : 0.0;
     vec3 paintCol = mix(uPaintColor, uPaintYellow, yf) * (0.88 + 0.24 * wearN);
     diffuseColor.rgb = mix(diffuseColor.rgb, paintCol, roadPaint);
@@ -572,7 +599,7 @@ const GLSL_DETAIL_NORMAL = /* glsl */ `
 normal = normalize(mix(normal, nonPerturbedNormal, roadPaint * 0.7));
 `;
 
-function asphaltUniforms(type, shared, def) {
+function asphaltUniforms(type, shared, def, historic) {
   const lines = [];
   for (const l of type.lines) {
     if (l.off === 0) lines.push(new THREE.Vector4(0, l.hw, l.on, l.period));
@@ -607,6 +634,7 @@ function asphaltUniforms(type, shared, def) {
     uDetail: { value: def.detail || 0.5 },
     uGrain: { value: def.grain || 0.0 },
     uPivot: { value: def.pivot || 0.13 },
+    uMarkings: { value: historic ? 0.0 : 1.0 },
     uAgg: shared.uAgg,
     // x = aggregate repeats per metre (1/3.2 m → 6-14 cm stones), y = the macro cluster octave (1/11 m)
     uAggScale: { value: new THREE.Vector2(1 / (def.aggTile || 3.2), 1 / ((def.aggTile || 3.2) * 3.4)) },
@@ -643,7 +671,7 @@ function patchAsphalt(material, uniforms) {
       .replace('#include <normal_fragment_maps>', GLSL_DETAIL_NORMAL)
       .replace('#include <emissivemap_fragment>', '#include <emissivemap_fragment>\n' + GLSL_NIGHT_ASPHALT);
   };
-  material.customProgramCacheKey = () => 'roads-asphalt-v7';
+  material.customProgramCacheKey = () => 'roads-asphalt-v8';
   material.userData.roadUniforms = uniforms;
   return material;
 }
@@ -895,8 +923,10 @@ function makeLampGeometry(kind) {
 }
 
 export class RoadMaterials {
-  constructor(engine) {
+  /** `historic`: `world.cityEra === 'historic'` (FUNC-2) — fixed for the whole session, read once here. */
+  constructor(engine, historic = false) {
     this.engine = engine;
+    this.historic = !!historic;
     this.materials = new Map();
     // info texture: one RGBA8 pixel per segment slot (alpha 0 = no tint)
     this.infoData = new Uint8Array(INFO_SLOTS * 4);
@@ -914,7 +944,11 @@ export class RoadMaterials {
     };
     this.wetness = -1;
 
-    for (const [key, def] of Object.entries(MATERIAL_DEFS)) {
+    for (const key of Object.keys(MATERIAL_DEFS)) {
+      // Historic era: swap the carriageway def for cobblestone (see HISTORIC_SURFACE above) but keep
+      // `asphalt: '<type>'` from the base def, so the type-specific lamp/lane-geometry uniforms below
+      // are unaffected — only the paved surface (texture set/tint/roughness) and lane paint change.
+      const def = this._defFor(key);
       // A clearcoat lobe needs MeshPhysicalMaterial, and USE_CLEARCOAT is baked into the program, so the
       // coat must exist from the first compile — a dry road keeps a small bitumen-binder coat and rain
       // only raises it, which costs no recompile when the weather turns.
@@ -935,7 +969,7 @@ export class RoadMaterials {
       // combined darkening at the MATERIAL_TARGET 55 % instead of stacking to 24 %, while its puddles,
       // rain rings and snow still work
       m.userData.wetness = 0.5;
-      if (def.asphalt) patchAsphalt(m, asphaltUniforms(ROAD_TYPES[def.asphalt], this.shared, def));
+      if (def.asphalt) patchAsphalt(m, asphaltUniforms(ROAD_TYPES[def.asphalt], this.shared, def, this.historic));
       else if (def.paved) patchPaved(m, this.shared, def);
       else patchPlain(m, this.shared, def);
       engine.registerMaterial(m);
@@ -977,6 +1011,12 @@ export class RoadMaterials {
     return this.materials.get(key) || this.materials.get('curb');
   }
 
+  /** The def actually used to build `key`'s material — the historic cobblestone override where it applies. */
+  _defFor(key) {
+    const baseDef = MATERIAL_DEFS[key];
+    return (this.historic && HISTORIC_SURFACE_KEYS.has(key)) ? { ...baseDef, ...HISTORIC_SURFACE } : baseDef;
+  }
+
   /** Per-frame: night factor drives the light pools, the dew sheen and the luminaires' glow. */
   setNight(f) {
     this.shared.uNight.value = f;
@@ -996,7 +1036,7 @@ export class RoadMaterials {
     if (Math.abs(w - this.wetness) < 0.004) return;
     this.wetness = w;
     for (const [key, m] of this.materials) {
-      const def = MATERIAL_DEFS[key];
+      const def = this._defFor(key);
       if (!def || !def.coat || !m.isMeshPhysicalMaterial) continue;
       const k = w * (def.wet == null ? 1 : def.wet);
       m.clearcoat = def.coat + (1 - def.coat) * k;
@@ -1028,7 +1068,8 @@ export class RoadMaterials {
       if (s.maps.includes('ao')) files.aoMap = `${s.dir}/ao.jpg`;
       sets[name] = await assets.loadPBR(files, { anisotropy: aniso });
     }));
-    for (const [key, def] of Object.entries(MATERIAL_DEFS)) {
+    for (const key of Object.keys(MATERIAL_DEFS)) {
+      const def = this._defFor(key);
       const m = this.materials.get(key);
       const t = sets[def.set];
       if (!t) continue;

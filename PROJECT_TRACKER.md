@@ -22,12 +22,15 @@ back to American for both styles.
 
 A second, independent `cityEra` mechanism (`modern` default, or `historic`;
 `FUNC-2`, `ARCHITECTURE.md` §5b) is now also live, crossed with `cityStyle`
-via a flat `'<cityStyle>-historic'` dispatch key. Only `chinese`+`historic`
-has dedicated content so far (a ~1900s treaty-port colonial proof slice:
-`res-low`/`res-high` building recipes plus a rickshaw/early-automobile
-vehicle mix) — the other five `(style, era)` pairs, `com-low`/`com-high` for
-`chinese`+`historic`, and any roads/zoning/services historic pass are open
-scope, see `BACKLOG.md` `FUNC-2`.
+via a flat `'<cityStyle>-historic'` dispatch key for buildings/traffic. Only
+`chinese`+`historic` has dedicated building/vehicle content so far (a ~1900s
+treaty-port colonial proof slice: `res-low`/`res-high` building recipes plus
+a rickshaw/early-automobile vehicle mix). Roads dispatch on `cityEra` alone
+(not `'<style>-historic'` — a cobblestone street is correct under any style)
+and are done for every style: `historic` roads render as cobblestone with no
+painted lane markings. Still open: the other five `(style, era)` building/
+traffic pairs, `com-low`/`com-high` for `chinese`+`historic`, and any zoning/
+services historic pass — see `BACKLOG.md` `FUNC-2`.
 
 ## Stack
 
@@ -62,9 +65,10 @@ Re-check the actual counts before trusting this paragraph if it's been a
 while, especially right now.
 
 - 🎯 Functionality: `FUNC-2` (historic-era toggle — mechanism + one
-  (style, era) pair shipped, 5 pairs + roads/zoning/services remain,
-  in progress), `FUNC-4` (no bankruptcy consequence). `FUNC-1`
-  (Chinese style) and `FUNC-3` (save/load) shipped 2026-09-05.
+  (style, era) pair + roads' cobblestone/no-markings surface shipped, 5
+  pairs + zoning/services remain, in progress), `FUNC-4` (no bankruptcy
+  consequence). `FUNC-1` (Chinese style) and `FUNC-3` (save/load) shipped
+  2026-09-05.
 - 🎨 UI/UX: none open — `UX-1` (German landmarks), `UX-2` (German vehicle
   mix), `UX-3` (modal focus trap) all shipped 2026-09-05.
 - 🧪 Testing: `TEST-2` (formalize e2e smoke test) only — `TEST-1` (unit
@@ -89,6 +93,50 @@ while, especially right now.
   remote situation.
 
 ## Recent context
+
+### 2026-09-05 (Roads historic surface — cobblestone + no lane markings, FUNC-2 slice)
+Picked up `FUNC-2`'s "Roads: cobblestone/dirt tracks vs modern asphalt and
+lane markings" remaining-scope bullet (`src/modules/roads/**` only — a
+concurrent agent was working buildings/traffic for the same backlog item in
+its own worktree at the same time; no collision, disjoint folders). Unlike
+the `'<cityStyle>-historic'` dispatch key the buildings/traffic slices use,
+roads dispatch on `world.cityEra` alone — a cobblestone street is correct
+under any style's backdrop, so this is one variant, not three.
+
+`src/modules/roads/RoadMaterials.js`: `RoadMaterials` takes a `historic`
+constructor flag; when true, `asphalt_local`/`_avenue`/`_highway`'s material
+defs are overridden (`HISTORIC_SURFACE`) to the **existing** `cobble` texture
+set (ambientCG PavingStones128, `public/assets/shared/paving_cobble/`) that
+`path` already uses for pedestrian setts — `MANIFEST.md` already calls that
+set out for "old-town streets ... cobblestones", so no new asset download.
+One shared cobblestone def for all three carriageway widths, a deliberate
+simplification per the backlog item's own note (the road-type hierarchy
+doesn't cleanly support a dirt/cobble split). All painted markings (dashed
+lane lines, stop bars, crosswalks, turn arrows) are gated by a new
+`uMarkings` shader uniform (0 historic / 1 modern) multiplying the shared
+`roadPaint` term in the asphalt fragment shader — one multiply covers every
+downstream effect keyed off it, no `RoadMesher.js`/`Junctions.js`/
+`RoadTypes.js` change needed since markings were already a pure shader
+effect. `load()`/`setWetness()` updated to resolve the same historic-aware
+def (`_defFor(key)`) so texture loading and the rain response pick up the
+cobblestone tint too. `src/modules/roads/index.js`: one line reading
+`world.cityEra === 'historic'` into the `RoadMaterials` constructor (era is
+fixed for the session, same as `cityStyle`, so no runtime-toggle plumbing
+needed).
+
+Verified: `npm run lint`/`test:unit`/`build` all green (0 new lint warnings,
+82/82 unit tests, build succeeds); `npm run check` exits 0 with zero console
+errors and all modules `ok` for both the bare default and `?era=historic`;
+`node tools/shot.mjs` screenshots at street level confirm `?era=historic`
+(bare and `?style=german`) render warm grey-brown cobblestone with zero lane
+markings, while `?era=modern`/bare-default screenshots are pixel-identical
+to before this change (dark asphalt, dashed white/yellow lines, turn
+arrows). `BACKLOG.md`'s `FUNC-2` entry updated (roads bullet moved from
+"remaining scope" to a "Shipped" paragraph); status stays `[~]` — the five
+(style, era) building/traffic pairs, `chinese`+historic com-low/com-high,
+zone-type taxonomy, and services/economy are still open per that item's
+remaining-scope list, confirmed unchanged by re-reading `BACKLOG.md`
+immediately before this entry.
 
 ### 2026-09-05 (Unit tests shipped — TEST-1; INFRA-4 confirmed already done)
 Asked to execute `INFRA-4` and `TEST-1`. Re-read this tracker first and found
