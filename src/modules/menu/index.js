@@ -65,6 +65,7 @@ export function update() {}
 export function showStartScreen(ctx, opts = {}) {
   const { world, config, events } = ctx;
   const preview = !!opts.preview;
+  const saveMeta = opts.saveMeta || null;
   disposed = false;
   injectStyles();
 
@@ -78,7 +79,7 @@ export function showStartScreen(ctx, opts = {}) {
   root = document.createElement('div');
   root.className = 'fm-root';
   root.dataset.phase = 'choose';
-  root.innerHTML = markup(seed0, suggestName(seed0), name0, currentQuality, currentStyle);
+  root.innerHTML = markup(seed0, suggestName(seed0), name0, currentQuality, currentStyle, saveMeta);
   document.body.appendChild(root);
 
   const $ = (sel) => root.querySelector(sel);
@@ -95,6 +96,7 @@ export function showStartScreen(ctx, opts = {}) {
     stylenote: $('#fm-stylenote'),
     newBtn: $('#fm-new'),
     demoBtn: $('#fm-demo'),
+    continueBtn: $('#fm-continue'),
     help: $('#fm-help'),
     helpNote: $('#fm-help-note'),
     loadName: $('#fm-load-name'),
@@ -177,10 +179,16 @@ export function showStartScreen(ctx, opts = {}) {
   const wasPaused = world.time.paused;
   const choose = (mode) => {
     if (!root || root.dataset.phase !== 'choose') return;
-    const seed = clampSeed(parseInt(els.seedInput.value, 10));
-    const cityName = (els.nameInput.value || els.nameInput.placeholder || 'New Fable').trim().slice(0, 28);
+    // Continuing a save reproduces the ORIGINAL city, not whatever the form currently shows —
+    // main.js re-applies these from the save itself, but the loading card still needs something
+    // truthful to display while it waits.
+    const continuing = mode === 'continue' && saveMeta;
+    const seed = continuing ? saveMeta.seed : clampSeed(parseInt(els.seedInput.value, 10));
+    const cityName = continuing
+      ? (saveMeta.cityName || 'Saved city')
+      : (els.nameInput.value || els.nameInput.placeholder || 'New Fable').trim().slice(0, 28);
     const styleInput = root.querySelector('input[name="fm-style"]:checked');
-    const cityStyle = styleInput ? styleInput.value : currentStyle;
+    const cityStyle = continuing ? (saveMeta.cityStyle || currentStyle) : (styleInput ? styleInput.value : currentStyle);
     world.time.paused = wasPaused;
     if (preview) { setTimeout(hide, 60); }
     else { enterLoading(mode, seed, cityName); watchCoreProgress(events); }
@@ -189,6 +197,7 @@ export function showStartScreen(ctx, opts = {}) {
   };
   on(els.newBtn, 'click', () => choose('new'));
   on(els.demoBtn, 'click', () => choose('demo'));
+  if (els.continueBtn) on(els.continueBtn, 'click', () => choose('continue'));
   on(els.form, 'submit', (e) => { e.preventDefault(); choose('new'); });
 
   // ---- keyboard -----------------------------------------------------------------------------
@@ -203,7 +212,7 @@ export function showStartScreen(ctx, opts = {}) {
   on(window, 'resize', () => { if (backdrop) backdrop.resize(); });
 
   if (!preview) world.time.paused = true;
-  setTimeout(() => { if (els && els.newBtn) els.newBtn.focus({ preventScroll: true }); }, 80);
+  setTimeout(() => { const b = els && (els.continueBtn || els.newBtn); if (b) b.focus({ preventScroll: true }); }, 80);
 
   return new Promise((resolve) => { resolveChoice = resolve; });
 }
@@ -300,10 +309,15 @@ function applyQuality(q, ctx) {
 function enterLoading(mode, seed, cityName) {
   root.dataset.phase = 'loading';
   els.loadName.textContent = cityName;
-  els.loadMeta.textContent = mode === 'demo' ? `Demo city · seed ${seed}` : `Empty map · seed ${seed}`;
+  els.loadMeta.textContent = mode === 'demo' ? `Demo city · seed ${seed}`
+    : mode === 'continue' ? `Your city · seed ${seed}` : `Empty map · seed ${seed}`;
   els.help.dataset.emph = '1';
   els.helpNote.textContent = 'Read this while it builds';
-  progress = { target: 0.03, shown: 0, text: mode === 'demo' ? 'Waking the city' : 'Shaping the land', stamp: performance.now(), timer: 0 };
+  progress = {
+    target: 0.03, shown: 0,
+    text: mode === 'demo' ? 'Waking the city' : mode === 'continue' ? 'Restoring your city' : 'Shaping the land',
+    stamp: performance.now(), timer: 0,
+  };
   paintProgress();
   if (backdrop) backdrop.stop();          // a still frame costs nothing while the world is built
   progress.timer = setInterval(tickProgress, 180);
@@ -385,6 +399,16 @@ function clampSeed(v) {
 }
 function cap(s) { return s.charAt(0).toUpperCase() + s.slice(1); }
 
+/** "Saved 3h ago" style label for the continue-city thumbnail tag. */
+function relativeTime(ts) {
+  if (!Number.isFinite(ts)) return 'Saved';
+  const s = Math.max(0, (Date.now() - ts) / 1000);
+  if (s < 60) return 'Saved just now';
+  if (s < 3600) return `Saved ${Math.round(s / 60)}m ago`;
+  if (s < 86400) return `Saved ${Math.round(s / 3600)}h ago`;
+  return `Saved ${Math.round(s / 86400)}d ago`;
+}
+
 function readStore() {
   try {
     const raw = sessionStorage.getItem(STORE_KEY);
@@ -399,7 +423,7 @@ function writeStore(obj) {
 
 // ------------------------------------------------------------------------------------------ view
 
-function markup(seed, suggested, cityName, quality, style) {
+function markup(seed, suggested, cityName, quality, style, saveMeta) {
   const arrow = '<svg class="fm-choice__go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M12 5l7 7-7 7"/></svg>';
   const q = QUALITIES.map(([id, label]) => `
         <input type="radio" name="fm-quality" id="fm-q-${id}" value="${id}"${id === quality ? ' checked' : ''}>
@@ -407,6 +431,16 @@ function markup(seed, suggested, cityName, quality, style) {
   const st = STYLES.map(([id, label]) => `
         <input type="radio" name="fm-style" id="fm-s-${id}" value="${id}"${id === style ? ' checked' : ''}>
         <label for="fm-s-${id}">${label}</label>`).join('');
+  const continueChoice = saveMeta ? `
+          <button class="fm-choice fm-choice--primary" id="fm-continue" type="button">
+            <span class="fm-choice__thumb">
+              <span class="fm-choice__tag">${escapeAttr(relativeTime(saveMeta.savedAt))}</span>
+            </span>
+            <span class="fm-choice__body">
+              <span class="fm-choice__title">Continue ${escapeAttr(saveMeta.cityName || 'your city')}</span>
+              <span class="fm-choice__desc">Resume exactly where you left off · seed ${saveMeta.seed} · ${Math.round(saveMeta.population || 0).toLocaleString()} residents</span>
+            </span>${arrow}
+          </button>` : '';
 
   return `
   <div id="fm-bg-fallback" class="fm-bg-fallback" aria-hidden="true"></div>
@@ -473,8 +507,8 @@ function markup(seed, suggested, cityName, quality, style) {
           <p class="fm-qnote" id="fm-stylenote"></p>
         </fieldset>
 
-        <div class="fm-choices">
-          <button class="fm-choice fm-choice--primary" id="fm-new" type="button">
+        <div class="fm-choices">${continueChoice}
+          <button class="fm-choice${saveMeta ? '' : ' fm-choice--primary'}" id="fm-new" type="button">
             <span class="fm-choice__thumb">
               <canvas id="fm-seedmap" width="216" height="156" aria-hidden="true"></canvas>
               <span class="fm-choice__tag" id="fm-seed-tag">Seed ${seed}</span>

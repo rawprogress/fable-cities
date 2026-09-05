@@ -34,15 +34,14 @@ must not error; warnings are fine, not yet a hard gate) + `npm run build` +
 
 ## Open backlog (summary)
 
-17 open items, nothing in progress. Full detail and IDs in `BACKLOG.md` —
-this summary was last refreshed 2026-09-04 after all 7 QA-review bugs plus
-`SEC-1` shipped in one parallel-agent pass (see Recent context below);
-re-check the actual counts there before trusting this paragraph if it's
-been a while.
+16 open items, nothing in progress. Full detail and IDs in `BACKLOG.md` —
+this summary was last refreshed 2026-09-05 after `FUNC-3` (save/load)
+shipped (see Recent context below); re-check the actual counts there before
+trusting this paragraph if it's been a while.
 
 - 🎯 Functionality: `FUNC-1` (Chinese style), `FUNC-2` (historic-era toggle —
-  flagged as needing its own scoping pass), `FUNC-3` (no save/load),
-  `FUNC-4` (no bankruptcy consequence)
+  flagged as needing its own scoping pass), `FUNC-4` (no bankruptcy
+  consequence). `FUNC-3` (save/load) shipped 2026-09-05.
 - 🎨 UI/UX: `UX-1` (German landmarks), `UX-2` (German vehicle mix), `UX-3`
   (modal focus trap)
 - 🧪 Testing: `TEST-1` (unit tests), `TEST-2` (formalize e2e smoke test)
@@ -66,6 +65,55 @@ been a while.
   remote situation.
 
 ## Recent context
+
+### 2026-09-05 (Save/load shipped — FUNC-3)
+Added `serialize()`/`deserialize(data)` to roads/zones/buildings/simulation's
+own public APIs (owned in each module's own folder, per `ARCHITECTURE.md`
+§1-2 — new §5c documents the contract) plus a new `src/modules/persistence/`
+module that coordinates saving/loading purely through those public APIs and
+writes a versioned save to `localStorage` (`fable.save.v1`). Key design
+decisions, in case a future session needs to extend this:
+
+- **Roads persist as an operation log** (`build()`/`remove()` calls, in
+  order), replayed against an empty network on load — not a serialized
+  graph. Replaying the same deterministic algorithm from empty reproduces
+  identical nodes/segments (ids included), which is far simpler and safer
+  than trying to serialize curves/junction fans/dense sample points.
+- **Zones/buildings are addressed by position, not id.** Zone lot ids are
+  re-minted on every grid rebuild and building ids are reassigned on every
+  respawn, so neither survives a reload. Zones save the painted
+  `{cx,cz,type}` cells (absolute grid coords, stable); buildings save
+  `{x,z,type,level,seed,state,progress,age,builtAt}` and are matched back to
+  a lot via `zones.api.lotAt(x,z)` after zones are restored.
+- **Economy occupancy is restored by position-matching too**, in
+  `economy.js`'s own new `serialize()`/`deserialize()` — without this,
+  population/jobs would silently drop to 0 after a load and re-settle from
+  scratch over the next real-time hours (the per-building occupancy map is
+  keyed by building id internally). An immediate snapshot recompute avoids
+  even a one-frame flash of 0 population.
+- **Load order matters and is enforced by `persistence/index.js`'s
+  `loadCity()`**: roads → zones → buildings → simulation. Each step depends
+  on public state the previous step just restored.
+- **The start screen gained a third "Continue" choice** (`showStartScreen`
+  now takes `opts.saveMeta`), shown only when a save exists; `main.js`
+  re-derives seed/cityName/cityStyle from the save itself, not the form.
+  Manual save is Ctrl/Cmd+S (wired in `persistence/index.js`'s own
+  `init(ctx)`, independent of the load path), listed in the F1 shortcuts
+  panel.
+- **Verified with an ad-hoc Puppeteer script** (not checked in): saved the
+  demo city, loaded it into a fresh empty page with the same seed. Roads
+  and services round-tripped exactly (311/311 segments, 23/23 services),
+  money exactly, population within ~2% (settles fully within the next
+  simulated game hour), zoned cells/buildings within ~1% (520/525 lots,
+  518/524 buildings) — a small, pre-existing sensitivity in the zoning
+  grid's corner conflict-resolution to incremental-vs-single-pass rebuild
+  history, not something this change could reasonably fix without touching
+  `ZoneGrid.js`'s tuned algorithm. Zero console errors throughout.
+- **Known follow-up, not blocking:** the ~1% zone/building gap above. If
+  ever worth chasing, it would need `ZoneGrid.rebuild()`'s frame conflict
+  resolution made invariant to how many times it's been called (single
+  full rebuild vs many incremental ones) — out of scope for this item's
+  "first working version" ask.
 
 ### 2026-09-04 (ESLint shipped — INFRA-4)
 Added ESLint 9 (flat config, `eslint.config.js`) and `npm run lint`
