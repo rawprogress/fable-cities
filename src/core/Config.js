@@ -10,6 +10,9 @@
  *   ?weather=clear clear | cloudy | rain | fog | snow
  *   ?headless=1    deterministic fixed timestep for screenshots
  *   ?debug=1       verbose logging
+ *   ?map=2048      world size in metres, clamped to [1024, 8192] and snapped to a 1024 m grid
+ *                  (terrain builds 4x4 super-chunks of its fixed 256 m chunk size, so the map
+ *                  must be a whole multiple of 1024 m or terrain chunking breaks)
  *   ?menu=0        skip the start screen (implied by ?demo=, ?showcase= or ?headless=)
  *   ?showcase=roads  run src/modules/<name>/showcase.js after init (implies demo=0 unless demo=1 given)
  */
@@ -28,7 +31,7 @@ export class Config {
     this.paused = p.get('paused') === '1';
     this.focus = p.get('focus') ? p.get('focus').split(',').map((s) => s.trim()).filter(Boolean) : null;
     this.weather = p.get('weather') || 'clear';
-    this.mapSize = int(p.get('map'), 2048);
+    this.mapSize = clampMapSize(int(p.get('map'), 2048));
     this.headless = p.get('headless') === '1';
     /**
      * Start screen. Shown only when the caller has NOT pinned the world with an explicit
@@ -53,6 +56,20 @@ function int(v, d) {
 function float(v, d) {
   const n = parseFloat(v);
   return Number.isFinite(n) ? n : d;
+}
+function clamp(n, lo, hi) {
+  return Math.min(Math.max(n, lo), hi);
+}
+/**
+ * Clamp a requested map size (metres) into a range that can't hang the tab (unbounded huge
+ * values drive O(size^2) startup scans, e.g. findBuildableStart in main.js) or produce a
+ * degenerate world (zero/negative), then snap to the nearest 1024 m step so terrain's fixed
+ * 256 m chunk size divides evenly into 4x4 super-chunks (see TerrainChunks._buildSuperChunks).
+ */
+function clampMapSize(n) {
+  const MIN = 1024, MAX = 8192, STEP = 1024;
+  const clamped = clamp(n, MIN, MAX);
+  return Math.round(clamped / STEP) * STEP;
 }
 
 /**
