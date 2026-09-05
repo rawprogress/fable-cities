@@ -170,14 +170,38 @@ then `'american'`/the flat per-id weight — see `generate()` in `generators.js`
 quietly renders/spawns as that style's modern default rather than erroring — the same
 incremental-rollout shape `cityStyle` itself uses.
 
-Only **`chinese`+`historic`** has dedicated content so far (`FUNC-2`'s proof slice, chosen because it
-keeps motor vehicles and so needed only a fleet-mix swap, not a new movement model): `res-low`/
-`res-high` building recipes (`houseChineseHistoric`/`apartmentChineseHistoric` in `generators.js` —
-brick masonry, a stone shikumen entrance, green shutters, shallow hip tile roofs, no AC/glass/point
-towers) and a vehicle mix of rickshaws (a new `kind:'rickshaw'` body, `VehicleModels.js`) plus a heavy
-`sedan` share, with SUVs/vans/trucks/buses/scooters zeroed out as anachronistic for the era. The other
-five `(style, era)` pairs, `com-low`/`com-high` for `chinese`+`historic`, and any roads/zoning/services
-historic pass, are open scope — see `BACKLOG.md` `FUNC-2` for exactly what's built vs. remaining.
+**`chinese`+`historic`** has all four "real" zone types (`res-low`/`res-high`/`com-low`/`com-high`;
+`office`/`ind` fall back to modern `chinese` like every other zone type without a dedicated recipe):
+`houseChineseHistoric`/`apartmentChineseHistoric`/`shopChineseHistoric`/`mixedChineseHistoric` in
+`generators.js` — brick masonry, a stone shikumen entrance or arcaded colonnade, shallow hip tile
+roofs, no AC/glass/point towers — plus a vehicle mix of rickshaws (a new `kind:'rickshaw'` body,
+`VehicleModels.js`) plus a heavy `sedan` share standing in for early automobiles, with SUVs/vans/
+trucks/buses/scooters zeroed out. This pair kept motor vehicles (~1900s treaty port), so only a
+fleet-mix swap was needed, not a new movement model.
+
+**`german`+`historic`** and **`american`+`historic`** have `res-low`/`res-high` (`com-low`/`com-high`
+remain open scope): `houseGermanHistoric`/`apartmentGermanHistoric` (a jettied/cantilevered Fachwerk
+burgher house — a rubble-stone ground floor, half-timbered upper storeys each projecting further over
+the street than the one below, steep thatch-or-tile roof) and `houseAmericanHistoric`/
+`apartmentAmericanHistoric` (a clapboard frontier house with a full-width covered porch; an Old West
+false-front Main Street building over a boardwalk). Unlike `chinese`+`historic`, both of these eras
+predate motor vehicles outright, so `VehicleModels.js` gained two horse-drawn kinds instead of a
+fleet-mix swap: `wagon` (freight/covered wagon) and `cart` (lighter market cart), each with its horse
+baked into its own nose — `TrafficSim` gives one position/yaw per vehicle instance, so a horse and the
+thing it pulls can't be two independently-simulated bodies. `STYLE_VEHICLE_WEIGHTS['german-historic']`/
+`['american-historic']` zero every other id (rickshaw included — anachronistic for both). A new
+`activeVehicleIds()` (`VehicleModels.js`) keeps these two 0-flat-weight kinds from getting
+`InstancedMesh`/shadow-proxy geometry built into every OTHER city's scene graph regardless of style —
+scoped narrowly to just `wagon`/`cart` rather than every 0-weight id, so `rickshaw`'s own pre-existing
+always-built behavior for other styles is untouched. The zoning tool's palette also hides `office`/
+`ind` specifically for these two (style, era) pairs (`ui/toolbar.js`) — `chinese`+`historic` keeps
+offering them, since its fallback-to-modern-American behavior for those two zone types is intentional,
+not something to hide.
+
+The remaining `com-low`/`com-high` for `german`+`historic`/`american`+`historic`, the zone-taxonomy
+question beyond `office`/`ind` (should `res-high` itself be capped for a historic era?), and any
+services/economy historic reinterpretation are open scope — see `BACKLOG.md` `FUNC-2` for exactly
+what's built vs. remaining.
 
 Two more `cityStyle`-adjacent ideas are tracked in `BACKLOG.md` rather than duplicated here: historic/
 landmark buildings for the German style (`UX-1`) and a `cityStyle`-aware vehicle mix (`UX-2`, shipped).

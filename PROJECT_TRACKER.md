@@ -102,6 +102,99 @@ while, especially right now.
 
 ## Recent context
 
+### 2026-09-05 (FUNC-2: german-historic + american-historic res-low/res-high + non-motorized traffic mode)
+Asked to ship the two hardest remaining `FUNC-2` (style, era) pairs —
+german-historic (13th-15th century Fachwerk) and american-historic (~19th
+century frontier) — flagged from the start as needing an actual traffic-mode
+design, not a fleet-mix swap like chinese-historic got, since both eras
+predate motor vehicles outright.
+
+**Traffic:** two new horse-drawn `VehicleModels.js` kinds, `wagon` and
+`cart`, each with the horse baked into its own nose (no support in
+`TrafficSim` for two independently-simulated bodies per vehicle; a
+standalone lone-rider kind was considered and dropped since every kind's
+wheel machinery — `axlesOf()`, `Renderer.js`'s wheel-sync loop, `bakeWheels()`
+— assumes front/rear wheel axles, which a bare horse doesn't have).
+`STYLE_VEHICLE_WEIGHTS['german-historic']`/`['american-historic']` zero
+every existing id (rickshaw included — anachronistic for both) and split the
+spawn mix between the two new kinds.
+
+**Two real bugs found and fixed during verification, not just the intended
+feature:**
+1. The German recipes' roof pitch was authored in radians fed straight into
+   `Math.tan()`; the first pass (1.05-1.35 rad) blew up into an ~18 m
+   spike-roof on an 8 m house — caught with a standalone `generate()` sanity
+   script (no browser needed, `node --check` + a synthetic `rng`/`lot`),
+   which is a much faster way to sanity-check a procedural recipe's
+   dimensions than iterating on screenshots. Fixed to 0.90-1.10 rad.
+2. `Renderer.js` built an `InstancedMesh` pair for every `VEHICLE_IDS` entry
+   unconditionally regardless of `cityStyle`/`cityEra` — adding `wagon`/
+   `cart` this way would have put 6 new always-invisible meshes into every
+   city's scene graph, including modern ones. Fixed with a new
+   `activeVehicleIds()` helper (`VehicleModels.js`), deliberately scoped to
+   just the two new ids rather than a general "skip every 0-weight id" rule
+   (which would have also changed `rickshaw`'s pre-existing always-built
+   behavior for other styles — not this session's job to fix). Verified
+   bare-default `Mesh` count in `tools/check.mjs` is 757 both before and
+   after this session's changes.
+
+**Buildings** (`generators.js`, res-low/res-high only — com-low is
+remaining scope, matching FUNC-1/chinese-historic's own established
+minimum): `houseGermanHistoric`/`apartmentGermanHistoric` — jettied Fachwerk
+over a rubble-stone ground floor (`timberFloorFace()`, a per-floor variant
+of the existing `halfTimberFront()` so each storey can cantilever further
+than the one below), steep thatch-or-tile roof. `houseAmericanHistoric`/
+`apartmentAmericanHistoric` — clapboard house with a full-width porch; an
+Old West false-front Main Street building over a boardwalk.
+
+**Also fixed, found while verifying screenshots would actually show "no
+cars":** `src/demo/cars.js`'s static parked-vehicle decoration (a separate
+code path from live traffic) had no `cityEra` awareness at all — its
+off-street parking lots and the rail-station forecourt would still be
+modern cars in an otherwise horse-and-cart street. Added a `cityEra`
+parameter + `addParkedWagon()`. Confirmed but explicitly NOT fixed (out of
+scope, documented in `BACKLOG.md`): `src/modules/props/PropScatter.js`'s
+independent roadside car-scattering table is a third, separate system and
+still isn't era-aware — curbside parked cars from that system will still
+appear in these two pairs' screenshots.
+
+**Zoning UI:** `office`/`ind` hidden from the zoning palette specifically
+for `german`/`american`+historic (`toolbar.js`'s new `itemsOf(cat)` filter,
+applied everywhere the tray reads `cat.items`) — NOT `chinese`+historic,
+which keeps its documented fallback-to-modern-American behavior for those
+two zone types. UI-level only; a cell already painted before this shipped
+still renders through the existing fallback chain.
+
+**Concurrency:** another session merged chinese-historic com-low/com-high +
+a style-independent historic road surface + `TEST-1`/`TEST-2` (Vitest unit
+tests, `test:e2e`) to `main` while this session was in flight. Merged
+`main` in before finishing; the only real conflict was `generators.js`
+(resolved by keeping both sides' new recipes and merging the `GENERATORS`
+table). One test, `tests/unit/generators.test.js`'s "unrecognized
+`<style>-historic` key falls back" case, used `'american-historic'` as its
+example of a style with no historic table — no longer true after this
+session, so repointed at a genuinely nonexistent style and added two new
+cases covering this session's own fallback behavior. `tools/test-e2e.mjs`
+got `german-historic`/`american-historic` added to `TARGETS` per its own
+doc comment instructing exactly that.
+
+Verification: `npm run lint` (0 errors, same 126 pre-existing warnings) /
+`npm run test:unit` (84/84) / `npm run build` / `npm run test:e2e` (all 6
+targets `OK`, including the two new ones) all clean. `node tools/check.mjs`
+against both new pairs + `chinese-historic` + bare default: 0 console
+errors, all modules `ok`. Vehicle-fleet correctness verified by directly
+querying `world.traffic.list` (not just eyeballing a screenshot) — both new
+pairs are 100% `wagon`/`cart`, zero cars/scooters/rickshaws;
+chinese-historic and the modern baseline unaffected.
+
+**Left for next session:** `com-low`/`com-high` for these two pairs (same
+minimum-scope pattern as everywhere else); whether `res-high` itself should
+be capped lower for a historic era; services/economy reinterpretation
+(american-historic's demo city runs a much larger deficit than the modern
+baseline — not a bug, just modern services costed against a much smaller
+period-appropriate tax base, see `BACKLOG.md` `FUNC-2`); the
+`PropScatter.js` curbside-car gap noted above.
+
 ### 2026-09-05 (E2E test tier shipped — TEST-2)
 Asked to execute `TEST-2`. Read `tools/check.mjs` first: it's a single-URL
 Puppeteer smoke check that needs a dev server already running at the target
