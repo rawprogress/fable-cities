@@ -134,7 +134,12 @@ export function update(dt, elapsed) {
   acc += dt;
   if (acc > 0.5) {
     acc = 0;
-    if (net.rebuild()) { sim.onNetwork(); publish(); }
+    // Snapshot the pre-rebuild element arrays so onNetwork() can re-anchor live agents onto their
+    // rebuilt counterparts (matched by stable lane id) instead of despawning the whole fleet —
+    // net.rebuild() replaces `net.elements`/`net.pedElements` with new arrays in place.
+    const prevElements = net.elements;
+    const prevPedElements = net.pedElements;
+    if (net.rebuild()) { sim.onNetwork(prevElements, prevPedElements); publish(); }
   }
   if (!net.ready) return;
 
