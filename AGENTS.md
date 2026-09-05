@@ -20,7 +20,8 @@ workspace's §Wiring — don't fork the two.
 | Language | Plain JavaScript — **no TypeScript** (see `ARCHITECTURE.md` header) |
 | Smoke test | `tools/check.mjs` — Puppeteer-driven, loads the game in real Chrome, asserts no console errors |
 | Lint | ESLint 9, flat config (`eslint.config.js`) — see `npm run lint` below |
-| Unit tests | None yet — backlogged as `TEST-1` |
+| Unit tests | Vitest (`test:unit` below), pure-logic modules only — `TEST-1` |
+| E2E / integration | `tools/check.mjs` (single URL) + `tools/test-e2e.mjs` (every shipped style/era combo) — `npm run test:e2e` below, `TEST-2` |
 | CI | None yet — backlogged as `INFRA-5` |
 
 ## Commands
@@ -31,28 +32,38 @@ workspace's §Wiring — don't fork the two.
 | `npm run build` | Production build |
 | `npm run preview` | Serve the production build, port `5174` |
 | `npm run shot` | `tools/shot.mjs` — Puppeteer screenshot capture |
-| `npm run check` | `tools/check.mjs` — smoke test: boots the game, exits 1 on module failure or console errors |
-| `npm run lint` | `eslint src tools` — flat config in `eslint.config.js`; rules inlined from the workspace's shared `eslint.config.base.mjs` (see that file's comment for why) |
+| `npm run check` | `tools/check.mjs` — smoke test against one URL (default `http://127.0.0.1:5180/`, override with `--url`/`--frames`): boots the game, exits 1 on module failure or console errors. Needs a dev server already running (e.g. `npm run dev`) |
+| `npm run test:e2e` | `tools/test-e2e.mjs` — the full e2e gate: spins its own throwaway Vite server on a dynamically free port (never `5180`, so it can't collide with anyone's `npm run dev`), runs `tools/check.mjs`'s `runCheck()` against every shipped `(cityStyle, cityEra)` combo (`TARGETS` in that file), tears the server down, exits 1 if any combo failed. Self-contained — no dev server needed first |
+| `npm run lint` | `eslint src tools tests` — flat config in `eslint.config.js`; rules inlined from the workspace's shared `eslint.config.base.mjs` (see that file's comment for why) |
+| `npm run test:unit` | `vitest run` (config: `vitest.config.js`) — pure-logic modules under `tests/unit/**/*.test.js`; Node environment, no DOM/WebGL (see `TEST-1`'s scope note below) |
 
-`npm run test:unit` / `npm run test:e2e` don't exist yet — see `TEST-1`,
-`TEST-2` in `BACKLOG.md`. Add them to this table the moment they ship; don't
-let this file drift behind the tooling.
+**`test:unit` scope, so it doesn't drift as the codebase grows:** only
+modules with zero DOM/WebGL/Three.js-scene-graph dependency belong here —
+`src/shared/random.js` (seeded RNG), `src/core/Config.js` (URL-param
+resolution), `src/modules/buildings/generators.js`'s `generate()` dispatch
+(the `GENERATORS`/`cityStyle`/`cityEra` fallback chain — pure data + math,
+confirmed by reading the file: no `THREE` import anywhere in the buildings
+module), and `src/modules/traffic/VehicleModels.js`'s data tables
+(`VEHICLE_SPECS`, `STYLE_VEHICLE_WEIGHTS`, `axlesOf()` — NOT the mesh-building
+functions in the same file, which are fine to import in Node since `three`'s
+math classes need no canvas, but aren't rendering-verifiable this way). The
+Three.js render loop, scene-graph wiring, and anything needing a real browser
+stay `TEST-2`'s job, not this tier's.
 
 ## Pre-flight (mandatory before shipping = commit + push)
 
-Today's real gate, until the backlog items above land:
-
 1. `npm run lint` — must run without a config error (warnings are fine and
    expected; not yet wired as a hard gate — see `BACKLOG.md`).
-2. `npm run build` — must succeed.
-3. `npm run check` (against a running `npm run dev`, or the URL/frame flags
-   it already accepts) — must exit 0, no console errors.
-4. Update `BACKLOG.md` and `PROJECT_TRACKER.md` for anything the change
+2. `npm run test:unit` — must be all green.
+3. `npm run build` — must succeed.
+4. `npm run test:e2e` — must be all green (self-contained; no need to start
+   `npm run dev` first — see `test:e2e` in the Commands table above). Use
+   the narrower `npm run check --url ...` directly instead when iterating on
+   one specific style/scene and the full multi-target run is overkill.
+5. Update `BACKLOG.md` and `PROJECT_TRACKER.md` for anything the change
    affects.
-5. The user's "Execute X" is sign-off — don't ask again unless the result
+6. The user's "Execute X" is sign-off — don't ask again unless the result
    diverges materially from what was asked (per `AGENT_PROTOCOL.md`).
-
-Once `TEST-1` (unit tests) ships, add `npm run test:unit` as a step here too.
 
 ## Post-flight
 

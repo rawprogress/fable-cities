@@ -1889,13 +1889,15 @@ function mixedChinese(b, lot, rng, mass, det) {
 }
 
 // ---------------------------------------------------------------------------------------------
-// cityStyle='chinese', cityEra='historic' recipes (FUNC-2 proof slice). Colonial-era treaty-port
+// cityStyle='chinese', cityEra='historic' recipes (FUNC-2). Colonial-era treaty-port
 // (~1900s-1930s Shanghai concession) look: grey/red brick masonry, a stone shikumen-style door
 // surround, green-shuttered windows and shallow hip tile roofs — no AC condensers (predates
 // residential air conditioning), no glass curtain, no point-tower massing, the opposite silhouette
-// from the modern 'chinese' recipes above. res-low/res-high only, mirroring the minimum FUNC-1
-// established for a brand-new style/era key; com-low/com-high and every other (style, era) pair are
-// tracked as remaining scope in BACKLOG.md FUNC-2, not attempted here.
+// from the modern 'chinese' recipes above. res-low/res-high shipped as the FUNC-2 proof slice;
+// com-low/com-high round out all four zone types this style/era pair's `GENERATORS` table
+// dispatches for — office/ind still fall back to modern `chinese` (itself falling back to American
+// for those two zone types), same incremental chain as everywhere else in this file. The other two
+// (style, era) pairs (german-historic, american-historic) are below.
 //
 // Dispatch-key shape: a flat '<cityStyle>-historic' string (e.g. 'chinese-historic'), not a nested
 // GENERATORS[cityStyle][cityEra] table. Chosen because generate() below already does a single
@@ -1912,6 +1914,14 @@ const CHINA_COLONIAL_BRICK_TINTS = [
 const CHINA_COLONIAL_TRIM = [0.78, 0.74, 0.64];
 const CHINA_COLONIAL_ROOF_TINTS = [
   [0.22, 0.22, 0.23], [0.18, 0.19, 0.20], [0.28, 0.24, 0.20], [0.24, 0.23, 0.22],
+];
+/** Modest hand-painted shopfront signage boards — faded ochre, oxblood, dark green, cream, near-
+ *  black lacquer. Deliberately desaturated timber-board colours, not the modern `com-low`/`com-high`
+ *  recipes' backlit red/gold `sign` panel texture — no glow, no ad face, just painted wood under the
+ *  arcade, the single detail (alongside the arcade itself) that most separates a treaty-port
+ *  shopfront from its modern-era counterpart. */
+const CHINA_COLONIAL_SIGN_TINTS = [
+  [0.60, 0.48, 0.20], [0.32, 0.10, 0.09], [0.15, 0.28, 0.17], [0.70, 0.66, 0.55], [0.13, 0.12, 0.11],
 ];
 
 /** Shikumen ("stone gate") entrance: a black lacquered timber door set in a cream stone surround
@@ -2021,6 +2031,139 @@ function apartmentChineseHistoric(b, lot, rng, mass, det) {
   const jobs = Math.max(3, Math.round((hw * hd) / 70));
   const residents = Math.round((hw * hd * (floors - 1)) / 42);
   return { height: wallH + rh, floors, residents, jobs, main: { x: 0, z: hz, w: hw, d: hd, h: wallH } };
+}
+
+/**
+ * com-low (Chinese, historic): a treaty-port shopfront row — an arcaded ground-floor colonnade (the
+ * covered stone-column walkway found along old Shanghai commercial streets like Nanjing Road)
+ * fronting brick-and-shutter upper floors, modest hand-painted signage boards hung under the
+ * arcade lintel instead of the modern recipe's backlit red/gold `sign` panels, and a shallow hip
+ * tile roof over a strong cornice — never the modern recipe's flat parapet, AC-studded facade or
+ * plate-glass shopfront.
+ */
+function shopChineseHistoric(b, lot, rng, mass, det) {
+  const L = b.level, w = lot.w, d = lot.d, seed = rng();
+  const sm = rng.range(0.4, 0.8), fm = 0.9; // fm leaves room out front for the arcade colonnade
+  const hw = w - 2 * sm;
+  const hd = Math.min(Math.max(8, d * rng.range(0.5, 0.66)), 17);
+  const hz = d / 2 - fm - hd / 2 - 0.85; // set back from the lot edge for the colonnade + walkway
+  const floors = [2, 2, rng.int(2, 3), 3, 3][L - 1];
+  const groundH = 3.5, floorH = 2.85;
+  const wallH = groundH + (floors - 1) * floorH + 0.3;
+  const brick = rng.pick(['brick_red', 'brick_yellow', 'brick_white']);
+  const tint = rng.pick(CHINA_COLONIAL_BRICK_TINTS);
+  const bayW = rng.range(2.3, 2.9);
+  wallBox(mass, brick, 0, hz, hw, wallH, hd, fp(brick, STYLE.RETAIL, floorH, groundH, bayW, 0.42, 0.65, seed), tint);
+  if (floors > 1) shutters(det, rng, 0, hz, hw, hd, floors, floorH, groundH, 1); // upper floors only
+
+  // ---- arcaded ground-floor colonnade: a covered shopfront walkway, the treaty-port-era answer to
+  // the modern recipe's plate-glass shopfront ----
+  const lay = bayLayout(hw, bayW);
+  const nb = lay.nB, bay = lay.bay;
+  const colH = groundH - 0.4, frontZ = hz + hd / 2 + 0.85;
+  for (let i = 0; i <= nb; i++) {
+    const x = lay.x0 + i * bay;
+    P(mass, 'cylLow', 'wall_stone', x, 0, frontZ, 0.28, colH, 0.28, { color: CHINA_COLONIAL_TRIM });
+  }
+  P(mass, 'box', 'wall_stone', 0, colH, frontZ, hw + 0.5, 0.22, 1.7, { color: CHINA_COLONIAL_TRIM }); // arcade lintel
+  P(mass, 'plane', 'pave_slabs', 0, 0.02, frontZ, hw, 1, 1.7, { color: [0.56, 0.55, 0.52] }); // covered walkway floor
+
+  // modest painted signage boards hung under the arcade lintel — muted paint, never neon
+  const unitBays = Math.max(1, Math.round(nb / rng.int(2, 3)));
+  for (let u = 0; u < nb; u += unitBays) {
+    const nBays = Math.min(unitBays, nb - u);
+    const x = lay.x0 + (u + nBays / 2) * bay;
+    const sw = Math.min(nBays * bay - 0.5, 3.2);
+    P(mass, 'box', 'paint', x, colH - 0.45, frontZ + 0.75, sw, 0.55, 0.06, { color: rng.pick(CHINA_COLONIAL_SIGN_TINTS) });
+  }
+
+  // ---- stone cornice banding between floors, echoing apartmentChineseHistoric ----
+  for (let f = 1; f < floors; f++) {
+    P(det, 'box', 'wall_stone', 0, groundH + (f - 1) * floorH - 0.05, hz + hd / 2 + 0.02, hw + 0.08, 0.08, 0.08, { color: CHINA_COLONIAL_TRIM, t: 1 });
+  }
+
+  // ---- shallow hip tile roof over a strong cornice, never the modern recipe's flat parapet ----
+  const ov = 0.5;
+  const rw = hw + 2 * ov, rd = hd + 2 * ov;
+  const ratio = Math.min(rw, rd) / Math.max(rw, rd);
+  const roofGeo = ratio > 0.85 ? 'hip50' : ratio > 0.62 ? 'hip35' : 'hip25';
+  const roofColor = rng.pick(CHINA_COLONIAL_ROOF_TINTS);
+  const rh = (Math.min(rw, rd) / 2) * 0.4;
+  P(mass, 'box', 'wall_stone', 0, wallH - 0.2, hz, rw, 0.26, rd, { color: CHINA_COLONIAL_TRIM });
+  P(mass, roofGeo, 'tiles_b', 0, wallH, hz, rw, rh, rd, { color: roofColor });
+
+  // rear yard — no cars/dumpsters this era, just a stone perimeter wall
+  const yardD = d - fm - hd - 0.6 - 1.7;
+  if (yardD > 3) {
+    P(mass, 'plane', 'yard_asphalt', 0, 0.04, -d / 2 + yardD / 2 + 0.3, w - 0.6, 1, yardD, { color: [0.5, 0.5, 0.5] });
+    fenceRun(det, 'wall', -w / 2 + 0.3, -d / 2 + 0.3, w / 2 - 0.3, -d / 2 + 0.3, 2.0, [0.42, 0.40, 0.37]);
+  }
+  const frontDepth = d / 2 - (hz - hd / 2 - 0.85);
+  P(mass, 'plane', 'pave_slabs', 0, 0.045, d / 2 - frontDepth / 2, w - 0.4, 1, frontDepth + 0.4, { color: [0.54, 0.53, 0.50] });
+  const jobs = Math.max(3, Math.round((hw * hd) / 44 + (floors - 1) * hw * hd / 62));
+  return { height: wallH + rh, floors, residents: 0, jobs, main: { x: 0, z: hz, w: hw, d: hd, h: wallH } };
+}
+
+/**
+ * com-high (Chinese, historic): a larger treaty-port commercial block — the same full-width arcaded
+ * colonnade and painted signage as the com-low recipe below a taller, uniformly-corniced brick block
+ * (4-6 storeys, per the era's real Shanghai/Tianjin concession-era commercial buildings), never the
+ * modern recipe's podium-and-point-tower massing. Cornice bands read stronger and more frequent than
+ * com-low's to carry the extra height, and the roof is a single large shallow hip rather than a
+ * point-tower crown.
+ */
+function mixedChineseHistoric(b, lot, rng, mass, det) {
+  const L = b.level, w = lot.w, d = lot.d, seed = rng();
+  const pw = w - 2.2, pd = d - 2.0, pz = d / 2 - 1.1 - pd / 2 - 0.85; // set back for the colonnade
+  const floors = Math.max(4, Math.min(6, 3 + L));
+  const groundH = 3.9, floorH = 3.0;
+  const wallH = groundH + (floors - 1) * floorH + 0.4;
+  const brick = rng.pick(['brick_red', 'brick_white']);
+  const tint = rng.pick(CHINA_COLONIAL_BRICK_TINTS);
+  const bayW = rng.range(2.6, 3.2);
+  wallBox(mass, brick, 0, pz, pw, wallH, pd, fp(brick, STYLE.RETAIL, floorH, groundH, bayW, 0.40, 0.62, seed), tint);
+  shutters(det, rng, 0, pz, pw, pd, floors, floorH, groundH, 1); // upper floors only
+
+  // ---- full-width arcaded ground-floor colonnade, same mechanism as com-low but spanning the
+  // whole frontage — the Bund-era commercial-block read rather than a single shopfront ----
+  const lay = bayLayout(pw, bayW);
+  const nb = lay.nB, bay = lay.bay;
+  const colH = groundH - 0.45, frontZ = pz + pd / 2 + 0.85;
+  for (let i = 0; i <= nb; i++) {
+    const x = lay.x0 + i * bay;
+    P(mass, 'cylLow', 'wall_stone', x, 0, frontZ, 0.34, colH, 0.34, { color: CHINA_COLONIAL_TRIM });
+  }
+  P(mass, 'box', 'wall_stone', 0, colH, frontZ, pw + 0.6, 0.26, 1.9, { color: CHINA_COLONIAL_TRIM }); // arcade lintel
+  P(mass, 'plane', 'pave_slabs', 0, 0.02, frontZ, pw, 1, 1.9, { color: [0.56, 0.55, 0.52] });
+
+  // modest painted signage boards under the arcade, one per two-to-three bays
+  const unitBays = Math.max(1, Math.round(nb / rng.int(3, 5)));
+  for (let u = 0; u < nb; u += unitBays) {
+    const nBays = Math.min(unitBays, nb - u);
+    const x = lay.x0 + (u + nBays / 2) * bay;
+    const sw = Math.min(nBays * bay - 0.6, 4.0);
+    P(mass, 'box', 'paint', x, colH - 0.5, frontZ + 0.85, sw, 0.6, 0.06, { color: rng.pick(CHINA_COLONIAL_SIGN_TINTS) });
+  }
+
+  // ---- stone cornice banding between floors — a stronger band every floor to carry the height ----
+  for (let f = 1; f < floors; f++) {
+    const bandH = f === floors - 1 ? 0.16 : 0.10;
+    P(det, 'box', 'wall_stone', 0, groundH + (f - 1) * floorH - 0.05, pz + pd / 2 + 0.02, pw + 0.12, bandH, 0.12, { color: CHINA_COLONIAL_TRIM, t: 1 });
+  }
+
+  // ---- one large shallow hip tile roof over a strong cornice, never a point-tower crown ----
+  const ov = 0.55;
+  const rw = pw + 2 * ov, rd = pd + 2 * ov;
+  const ratio = Math.min(rw, rd) / Math.max(rw, rd);
+  const roofGeo = ratio > 0.85 ? 'hip50' : ratio > 0.62 ? 'hip35' : 'hip25';
+  const roofColor = rng.pick(CHINA_COLONIAL_ROOF_TINTS);
+  const rh = (Math.min(rw, rd) / 2) * 0.34;
+  P(mass, 'box', 'wall_stone', 0, wallH - 0.24, pz, rw, 0.32, rd, { color: CHINA_COLONIAL_TRIM });
+  P(mass, roofGeo, 'tiles_b', 0, wallH, pz, rw, rh, rd, { color: roofColor });
+
+  P(mass, 'plane', 'pave_slabs', 0, 0.045, 0, w - 0.4, 1, d - 0.4, { color: [0.58, 0.57, 0.54] });
+  const jobs = Math.round((pw * pd) / 34 + (floors - 1) * pw * pd / 46);
+  return { height: wallH + rh, floors, residents: 0, jobs, main: { x: 0, z: pz, w: pw, d: pd, h: wallH } };
 }
 
 // ---------------------------------------------------------------------------------------------
@@ -2371,9 +2514,9 @@ const GENERATORS = {
   american: { 'res-low': house, 'res-high': apartment, 'com-low': shop, 'com-high': mixed, office, ind: industrial },
   german: { 'res-low': houseGerman, 'res-high': apartmentGerman, 'com-low': shopGerman, 'com-high': mixedGerman, office: officeGerman, ind: industrialGerman },
   chinese: { 'res-low': houseChinese, 'res-high': apartmentChinese, 'com-low': shopChinese, 'com-high': mixedChinese },
-  // cityEra='historic' — flat '<style>-historic' key, see the comment above houseChineseHistoric for
-  // why this isn't a nested GENERATORS.chinese.historic table instead.
-  'chinese-historic': { 'res-low': houseChineseHistoric, 'res-high': apartmentChineseHistoric },
+  // cityEra='historic' (FUNC-2) — flat '<style>-historic' key, see the comment above
+  // houseChineseHistoric for why this isn't a nested GENERATORS.chinese.historic table instead.
+  'chinese-historic': { 'res-low': houseChineseHistoric, 'res-high': apartmentChineseHistoric, 'com-low': shopChineseHistoric, 'com-high': mixedChineseHistoric },
   'german-historic': { 'res-low': houseGermanHistoric, 'res-high': apartmentGermanHistoric },
   'american-historic': { 'res-low': houseAmericanHistoric, 'res-high': apartmentAmericanHistoric },
 };

@@ -22,49 +22,65 @@ back to American for both styles.
 
 A second, independent `cityEra` mechanism (`modern` default, or `historic`;
 `FUNC-2`, `ARCHITECTURE.md` §5b) is now also live, crossed with `cityStyle`
-via a flat `'<cityStyle>-historic'` dispatch key. Only `chinese`+`historic`
-has dedicated content so far (a ~1900s treaty-port colonial proof slice:
-`res-low`/`res-high` building recipes plus a rickshaw/early-automobile
-vehicle mix) — the other five `(style, era)` pairs, `com-low`/`com-high` for
-`chinese`+`historic`, and any roads/zoning/services historic pass are open
-scope, see `BACKLOG.md` `FUNC-2`.
+via a flat `'<cityStyle>-historic'` dispatch key for buildings/traffic. Only
+`chinese`+`historic` has dedicated building/vehicle content so far, but it's
+now complete for every zone type the modern `chinese` style itself covers: a
+~1900s treaty-port colonial look — `res-low`/`res-high` (shikumen row house /
+veranda apartment block) plus `com-low`/`com-high` (arcaded shopfront row /
+larger corniced commercial block) — and a rickshaw/early-automobile vehicle
+mix. `office`/`ind` remain un-added for `chinese`+`historic` (same as modern
+`chinese`, which also has no dedicated recipe for those two — both fall back
+to American). Roads dispatch on `cityEra` alone (not `'<style>-historic'` —
+a cobblestone street is correct under any style) and are done for every
+style: `historic` roads render as cobblestone with no painted lane markings.
+Still open: the other five `(style, era)` building/traffic pairs, and any
+zoning/services historic pass — see `BACKLOG.md` `FUNC-2`.
 
 ## Stack
 
-Vite 8 + Three.js r185 + vanilla JS, Node >=20.19. A Puppeteer-driven smoke
-test (`tools/check.mjs`) plus ESLint 9 (flat config, `npm run lint`,
-`INFRA-4` shipped) are the automated checks today — no unit tests, no CI yet
-(backlogged: `TEST-1`, `TEST-2`, `INFRA-5`).
+Vite 8 + Three.js r185 + vanilla JS, Node >=20.19. ESLint 9 (flat config,
+`npm run lint`, `INFRA-4` shipped), Vitest 5 (`npm run test:unit`, `TEST-1`
+shipped), and a Puppeteer-driven e2e tier (`npm run test:e2e`, `TEST-2`
+shipped — a throwaway server per run, checked against every shipped
+`cityStyle`/`cityEra` combo) are the automated checks today — no CI yet
+(backlogged: `INFRA-5`).
 
 ## Test counts
 
-None yet. `TEST-1` (unit tests, Vitest) and `TEST-2` (formalize
-`tools/check.mjs` as `test:e2e`) are backlogged, not started.
+82 unit tests across 4 files under `tests/unit/` (`random`, `config`,
+`generators`, `vehicleModels` — see `TEST-1` in `BACKLOG.md` for exactly
+what each covers), plus an e2e run (`npm run test:e2e`) covering 4
+`(cityStyle, cityEra)` combos (`american`, `german`, `chinese`,
+`chinese`+`historic`).
 
 ## Pre-ship checklist
 
 See `AGENTS.md` §Pre-flight — today's real gate is `npm run lint` (config
-must not error; warnings are fine, not yet a hard gate) + `npm run build` +
-`npm run check`, all green, plus a `BACKLOG.md`/tracker update.
+must not error; warnings are fine, not yet a hard gate) + `npm run test:unit`
++ `npm run build` + `npm run test:e2e`, all green, plus a
+`BACKLOG.md`/tracker update.
 
 ## Open backlog (summary)
 
-9 open items, 1 in progress (`FUNC-2`). Full detail and IDs in
-`BACKLOG.md` — this summary was last refreshed 2026-09-05 after three
-sessions' work landed on `main` within the same window: `FUNC-1` (Chinese
-style) and `FUNC-3` (save/load) shipped independently; a second session
-shipped `SEC-2`, `INFRA-4`, `UX-1`, `UX-2`, `UX-3`, including its own merge
-resolving a `UX-2` file overlap; this session shipped `FUNC-2`'s mechanism
-+ chinese-historic proof slice (see Recent context below). Re-check the
-actual counts there before trusting this paragraph if it's been a while.
+7 open items, 1 in progress (`FUNC-2`). Full detail and IDs in
+`BACKLOG.md` — this summary was last refreshed 2026-09-05 after this
+session shipped `TEST-2` on top of several other sessions' work landing on
+`main` within the same window (see Recent context below; there were **4+
+other agent sessions concurrently active in their own locked worktrees**
+while this one ran, per `git worktree list` — none touched, none collided).
+Re-check the actual counts before trusting this paragraph if it's been a
+while, especially right now.
 
-- 🎯 Functionality: `FUNC-2` (historic-era toggle — mechanism + one
-  (style, era) pair shipped, 5 pairs + roads/zoning/services remain,
-  in progress), `FUNC-4` (no bankruptcy consequence). `FUNC-1`
-  (Chinese style) and `FUNC-3` (save/load) shipped 2026-09-05.
+- 🎯 Functionality: `FUNC-2` (historic-era toggle — mechanism +
+  chinese-historic pair (now including `com-low`/`com-high`) + roads'
+  cobblestone/no-markings surface shipped, 5 (style, era) pairs +
+  zoning/services remain, in progress), `FUNC-4` (no bankruptcy
+  consequence). `FUNC-1` (Chinese style) and `FUNC-3` (save/load) shipped
+  2026-09-05.
 - 🎨 UI/UX: none open — `UX-1` (German landmarks), `UX-2` (German vehicle
   mix), `UX-3` (modal focus trap) all shipped 2026-09-05.
-- 🧪 Testing: `TEST-1` (unit tests), `TEST-2` (formalize e2e smoke test)
+- 🧪 Testing: none open — `TEST-1` (unit tests) and `TEST-2` (e2e tier)
+  both shipped 2026-09-05.
 - ⚙️ Infrastructure: `INFRA-1` (rename/fork), `INFRA-5`–`INFRA-9` — the
   parity-with-Compass PM/quality initiative plus the stale-homepage-link
   finding. `INFRA-2`/`INFRA-3`/`INFRA-4` (tracker, `AGENTS.md`, ESLint)
@@ -85,6 +101,249 @@ actual counts there before trusting this paragraph if it's been a while.
   remote situation.
 
 ## Recent context
+
+### 2026-09-05 (E2E test tier shipped — TEST-2)
+Asked to execute `TEST-2`. Read `tools/check.mjs` first: it's a single-URL
+Puppeteer smoke check that needs a dev server already running at the target
+URL — every prior session's verification notes confirm this ("started
+`npm run dev`, ran `tools/check.mjs --url ...`"). The backlog item's own
+wording ("thin wrapper... keeping the script's own `--url`/`--frames`
+flags") reads like it wants a passthrough alias, but it also says the
+result should "run against each of the `cityStyle` values ... so a
+style-specific regression doesn't slip through untested" — a single-URL
+passthrough can't do that on its own, so built a small orchestrator instead
+of a literal alias.
+
+**Refactor, not a rewrite:** extracted `tools/check.mjs`'s per-check logic
+into an exported `runCheck(url, frames)` returning a result object, guarded
+the existing CLI entry point (`process.argv[1] === fileURLToPath(import.meta.url)`)
+so importing the file doesn't trigger it, and verified byte-for-byte
+unchanged CLI output/exit-code behavior by running `node tools/check.mjs
+--url ...` against a manually-started dev server both before and after.
+
+**New `tools/test-e2e.mjs` (`npm run test:e2e`):** grabs a free port itself
+(`net.createServer().listen(0)` then close), starts a throwaway Vite server
+via Vite's own JS API (`createServer({ server: { port, strictPort: false }
+})` — deliberately overriding `vite.config.js`'s `strictPort:true`, which
+exists for the *shared* dev port `5180`), runs `runCheck()` against
+`american`/`german`/`chinese`/`chinese+historic` (every `(cityStyle,
+cityEra)` combo that actually ships — checked `ARCHITECTURE.md` §5/§5b and
+`BACKLOG.md`'s `FUNC-2` entry rather than assuming), tears the server down
+in a `finally`, exits 1 if any combo failed. Picking a dynamic free port
+instead of a fixed one was deliberate, not incidental: this repo routinely
+has several concurrent agent sessions (4+ were active in their own locked
+worktrees again this session, per `git worktree list`), each potentially
+running their own `npm run dev` on `5180` — a hardcoded second port would
+just move the collision problem, not solve it.
+
+**Deliberately out of scope, documented rather than silently dropped:**
+`tools/playtest.mjs` (41 KB, runs extended simulated gameplay) and
+`tools/uishot.mjs` — both far exceed this item's "fast-ish smoke gate" S
+effort estimate; the backlog item's own wording flagged them as
+conditional ("if they're in-scope"), so leaving them out is answering that
+question, not ignoring it.
+
+Also simplified `AGENTS.md`'s pre-flight checklist: replaced the old
+"`npm run check` against a running `npm run dev`" step with `npm run
+test:e2e` directly, since the new script needs no dev server started first
+and checks strictly more (4 styles vs. 1 URL) — a genuine simplification,
+not scope creep, since it removes a manual step rather than adding one.
+
+Note: this session's own `npm run test:e2e` verification ran against the
+pre-`TEST-3` `hash2()` — the merge that landed `TEST-3` alongside this
+entry changes procedural-generation output for a given seed (see `TEST-3`
+below), which is expected and not a regression this item introduced.
+
+Verification: `npm run test:e2e` — all 4 targets `OK`, 0 console errors, 0
+failed modules each, exit code 0 confirmed separately via `$?`. `npm run
+lint` — 0 errors, same 126 pre-existing warnings, none new. `npm run
+test:unit` — 82/82 still green (untouched by this change). `npm run build`
+clean.
+
+**Left for next session:** `TEST-2` was the last thing blocking `INFRA-6`
+(local pre-push hook) — that's now unblocked and ready to pick up. `INFRA-5`
+(CI) is separately still blocked on `INFRA-1` (rename/fork).
+
+### 2026-09-05 (`hash2()` commutativity footgun tightened — TEST-3)
+Erik asked for a dedicated look at `hash2()`'s commutativity, flagged (not
+fixed) by `TEST-1`'s tests: `hash2(a, b) === hash2(b, a)` for every integer
+pair, because both args only ever combine via XOR before the one asymmetric
+`imul` step. Re-verified by reading `src/shared/random.js` and grepping
+every `hash2(` call site in `src/` — confirmed no live bug (every call site
+uses a fixed argument order; the two spots needing real x/z asymmetry,
+`GroundControl.js` and `Vegetation.js`, already get it by multiplying x/z by
+different large primes before calling `hash2`, not from `hash2` itself).
+**Decided to tighten, not just document** — `hash2()` now runs `a` through
+its own `imul` pass before folding in `b`, so the two arguments play
+different roles (order matters for effectively all pairs now, verified
+numerically). Updated `tests/unit/random.test.js`'s old "is commutative"
+test to an "is order-sensitive" one. Full pre-flight green: lint (0 errors,
+pre-existing warnings only), `test:unit` (82/82), `build`, `check` (smoke
+test, 0 console errors). Noted in `BACKLOG.md` (`TEST-3`) that this changes
+`hash2`'s numeric output, so procedural generation for a given `?seed`
+differs from pre-fix builds — no documented contract promises cross-version
+seed stability, so this isn't a breaking change to any stated guarantee.
+
+### 2026-09-05 (Roads historic surface — cobblestone + no lane markings, FUNC-2 slice)
+Picked up `FUNC-2`'s "Roads: cobblestone/dirt tracks vs modern asphalt and
+lane markings" remaining-scope bullet (`src/modules/roads/**` only — a
+concurrent agent was working buildings/traffic for the same backlog item in
+its own worktree at the same time; no collision, disjoint folders). Unlike
+the `'<cityStyle>-historic'` dispatch key the buildings/traffic slices use,
+roads dispatch on `world.cityEra` alone — a cobblestone street is correct
+under any style's backdrop, so this is one variant, not three.
+
+`src/modules/roads/RoadMaterials.js`: `RoadMaterials` takes a `historic`
+constructor flag; when true, `asphalt_local`/`_avenue`/`_highway`'s material
+defs are overridden (`HISTORIC_SURFACE`) to the **existing** `cobble` texture
+set (ambientCG PavingStones128, `public/assets/shared/paving_cobble/`) that
+`path` already uses for pedestrian setts — `MANIFEST.md` already calls that
+set out for "old-town streets ... cobblestones", so no new asset download.
+One shared cobblestone def for all three carriageway widths, a deliberate
+simplification per the backlog item's own note (the road-type hierarchy
+doesn't cleanly support a dirt/cobble split). All painted markings (dashed
+lane lines, stop bars, crosswalks, turn arrows) are gated by a new
+`uMarkings` shader uniform (0 historic / 1 modern) multiplying the shared
+`roadPaint` term in the asphalt fragment shader — one multiply covers every
+downstream effect keyed off it, no `RoadMesher.js`/`Junctions.js`/
+`RoadTypes.js` change needed since markings were already a pure shader
+effect. `load()`/`setWetness()` updated to resolve the same historic-aware
+def (`_defFor(key)`) so texture loading and the rain response pick up the
+cobblestone tint too. `src/modules/roads/index.js`: one line reading
+`world.cityEra === 'historic'` into the `RoadMaterials` constructor (era is
+fixed for the session, same as `cityStyle`, so no runtime-toggle plumbing
+needed).
+
+Verified: `npm run lint`/`test:unit`/`build` all green (0 new lint warnings,
+82/82 unit tests, build succeeds); `npm run check` exits 0 with zero console
+errors and all modules `ok` for both the bare default and `?era=historic`;
+`node tools/shot.mjs` screenshots at street level confirm `?era=historic`
+(bare and `?style=german`) render warm grey-brown cobblestone with zero lane
+markings, while `?era=modern`/bare-default screenshots are pixel-identical
+to before this change (dark asphalt, dashed white/yellow lines, turn
+arrows). `BACKLOG.md`'s `FUNC-2` entry updated (roads bullet moved from
+"remaining scope" to a "Shipped" paragraph); status stays `[~]` — the five
+(style, era) building/traffic pairs, `chinese`+historic com-low/com-high,
+zone-type taxonomy, and services/economy are still open per that item's
+remaining-scope list, confirmed unchanged by re-reading `BACKLOG.md`
+immediately before this entry.
+
+### 2026-09-05 (Unit tests shipped — TEST-1; INFRA-4 confirmed already done)
+Asked to execute `INFRA-4` and `TEST-1`. Re-read this tracker first and found
+`INFRA-4` (ESLint) had already shipped 2026-09-04 in a prior session — only
+`TEST-1` was actually open, confirmed against `BACKLOG.md`'s status markers
+directly (`grep -n '^\- \['`) rather than trusting the stale mental model
+from the last session's summary paragraph.
+
+Added Vitest 5 (`vitest.config.js`, Node environment, `include:
+['tests/unit/**/*.test.js']`) and `npm run test:unit`. Read the actual
+target modules before writing anything (`src/shared/random.js`,
+`src/core/Config.js`, `src/modules/buildings/generators.js`'s `generate()`,
+`src/modules/traffic/VehicleModels.js`) rather than trusting the backlog
+item's now-slightly-stale wording (it still said "once `UX-2` lands" for the
+vehicle tables — `UX-2` had already shipped) — confirmed `generate()` has
+zero `THREE`/DOM dependency (no `import` at all in `generators.js` beyond
+its own `facadeShader.js`, which itself has none), so it and `Config` are
+directly unit-testable with no mocking. 82 tests across 4 files; see
+`BACKLOG.md`'s `TEST-1` entry for exactly what each file covers.
+
+**One real finding while writing the `random.js` tests, not a live bug but
+worth knowing:** `hash2(a, b)` is mathematically commutative for every
+integer pair — both arguments are XORed together before the only asymmetric
+step (`Math.imul` against a fixed constant), so the result only depends on
+`a ^ b`. Caught because an initially-written "is order-sensitive" test
+failed with `hash2(10,20) === hash2(20,10)`; verified it's not just that one
+pair by testing a full 20x20 grid (all equal), then wrote the test to assert
+the real, verified behavior instead of the assumed one. Checked every
+`hash2()` call site in `src/` (`grep -rn "hash2("`) — none currently swaps
+argument order at two call sites expecting different results (the ones that
+need x/z asymmetry, like `GroundControl.js`'s terrain field hash, already
+multiply by different large primes before calling `hash2`), so this isn't
+an active bug — but it IS a footgun for a future caller that assumes
+`hash2(a,b) != hash2(b,a)`. Documented in the test itself rather than
+silently "fixing" it (out of scope for a testing-only backlog item, and the
+current behavior might be intentional even if surprising).
+
+Verification: `npm run lint` — 0 errors, same 126 pre-existing warnings as
+before this session, none new (confirmed the new `tests/**/*.js` ESLint
+block doesn't introduce any). `npm run build` clean. `tools/check.mjs`
+against both `?style=chinese&era=historic` and the bare default — 0 console
+errors, all modules `ok`, run against a dev server on the (currently free)
+default port 5180, stopped immediately after.
+
+Updated `AGENTS.md`'s stack/commands/pre-flight tables to include
+`test:unit` as a real, running step (not a "once it ships" forward note
+anymore), plus a scope note on what belongs in this tier vs. `TEST-2`'s.
+
+### 2026-09-05 (FUNC-2: com-low/com-high for chinese-historic)
+Assigned one specific slice of `FUNC-2`: add `com-low`/`com-high` to
+`GENERATORS['chinese-historic']` (`src/modules/buildings/generators.js`),
+which previously only covered `res-low`/`res-high` (the earlier session's
+proof slice). Ran concurrently with another agent working a different
+`FUNC-2` slice (non-motorized traffic + german/american historic) in its own
+worktree — no file overlap, confirmed no collision.
+
+Added `shopChineseHistoric()` (`com-low`: an arcaded ground-floor stone
+colonnade — a covered shopfront walkway, the treaty-port-era equivalent of
+the modern recipe's plate-glass shopfront — fronting brick-and-shutter upper
+floors, 2-3 floors, shallow hip tile roof) and `mixedChineseHistoric()`
+(`com-high`: the same arcade-and-cornice language spanning the full lot
+width, 4-6 uniformly-corniced brick floors, deliberately never the modern
+`mixedChinese` recipe's podium-and-point-tower massing — "NOT a tower" per
+the task brief). Both reuse the already-established
+`CHINA_COLONIAL_BRICK_TINTS`/`CHINA_COLONIAL_TRIM`/`CHINA_COLONIAL_ROOF_TINTS`
+palette from `houseChineseHistoric`/`apartmentChineseHistoric` rather than
+inventing a parallel one; added one new `CHINA_COLONIAL_SIGN_TINTS` (muted
+ochre/oxblood/dark-green/cream/near-black painted-board colours) for
+signage, explicitly avoiding the modern recipes' backlit `sign`-panel
+texture (kept to plain painted boxes instead) so the shopfront reads as
+hand-painted timber, not a modern ad panel.
+
+Updated `GENERATORS['chinese-historic']` to `{ 'res-low', 'res-high',
+'com-low', 'com-high' }` and rewrote the stale header comment above it (it
+still said "com-low/com-high … not attempted here").
+
+**Merge required before finishing:** `main` had moved twice since this
+worktree's branch point — first the mechanism+proof-slice merge, then
+`TEST-1` (Vitest + `tests/unit/generators.test.js`) landed while this session
+was working. Merged both via `git merge main --no-edit` (clean fast-forwards
+each time, re-checked with `git log --oneline -3` on both branches
+immediately before the final commit, per this repo's worktree protocol).
+`TEST-1`'s `generators.test.js` had a test asserting "chinese-historic
+com-low/com-high (no dedicated historic recipe yet) fall back to modern
+chinese" — now false since this session gave them dedicated recipes. Fixed
+it: folded that case into the "use dedicated historic recipes" test above it,
+and replaced it with a test for the one pair that's now actually correct —
+`chinese-historic` `office`/`ind` fall all the way back to American (since
+plain `chinese` has no `office`/`ind` recipe either, so there's no
+"modern chinese" rung to land on).
+
+**Verification:** `npm run lint` (0 errors, same 126 pre-existing warnings,
+none new — confirmed by diffing against a `git stash` baseline run), `npm run
+build` clean, `npm run test:unit` 82/82 green after the test-file fix, `npm
+run check` against `?style=chinese&era=historic` on a locally-started dev
+server (own port 5195, since another agent's server already held the default
+5180 — never touched it). Visual verification via
+`?showcase=buildings&seed=7&style=chinese&era=historic` (the buildings
+module's own showcase harness — builds a full zoned town with real
+`com-low`/`com-high` districts and grows it via `buildings.api.fastForward`,
+far more representative than a hand-painted single lot): probed
+`world.buildings.list` for actual built `com-low`/`com-high` buildings, then
+shot close-ups at their exact coordinates. Both read as intended — arcade
+colonnade, hip tile roof, cornice banding, muted signage board, brick
+masonry, no AC units, no glass curtain, no point-tower massing — confirmed
+visually, not just by code inspection.
+
+Updated `BACKLOG.md`'s `FUNC-2` entry (moved `com-low`/`com-high` from
+"remaining scope" into a new "shipped" paragraph; left the item `[~]` since
+the other five `(style, era)` pairs and the roads/zoning/services passes are
+still open) and this tracker. Did not merge to `main` or push — per the task
+brief, that's left for the coordinating session.
+
+**Left for next session:** `TEST-2` (formalize `tools/check.mjs` as
+`npm run test:e2e`) is now the only item blocking `INFRA-6` (pre-push hook).
+`INFRA-5` (CI) is separately blocked on `INFRA-1` (rename/fork — no owned
+remote to run Actions against).
 
 ### 2026-09-05 (Historic-era mechanism + chinese-historic proof slice — FUNC-2)
 Shipped in a worktree (`worktree-agent-a4cbe18a97c697e37`), merging local
