@@ -198,10 +198,26 @@ always-built behavior for other styles is untouched. The zoning tool's palette a
 offering them, since its fallback-to-modern-American behavior for those two zone types is intentional,
 not something to hide.
 
-The remaining `com-low`/`com-high` for `german`+`historic`/`american`+`historic`, the zone-taxonomy
-question beyond `office`/`ind` (should `res-high` itself be capped for a historic era?), and any
-services/economy historic reinterpretation are open scope — see `BACKLOG.md` `FUNC-2` for exactly
-what's built vs. remaining.
+**Services/economy historic reinterpretation** (`src/modules/simulation/services.js`): `german`+
+`historic` and `american`+`historic` are also the two (style, era) pairs `ServicesModel.isPreIndustrial()`
+treats as genuinely pre-industrial — no electric grid, no piped water/sewage network, no professional
+police/fire departments — again excluding `chinese`+`historic`, whose ~1900s treaty-port setting
+plausibly had early versions of this infrastructure. `ServicesModel.effectiveDef(id)` (also exposed as
+`world.services.api.effectiveDef`) resolves a service id to a cheaper, renamed, period-appropriate
+`HISTORIC_SERVICE_OVERRIDES` variant for those two pairs instead of the modern `SERVICE_TYPES`
+definition — same service id, same coverage/strain math, same footprint (`visuals.js` still renders
+the modern stand-in massing; a full re-skin is a separate follow-up) — only cost/upkeep/capacity/
+radius/workers/name/description change. `power` is reinterpreted as a wind/water-driven "Communal
+Mill" (a real pre-industrial technology) rather than dropped outright, so every service keeps the same
+dispatch shape. Every module that places or displays a service (canPlace/place, the `?simhud=1`
+inspector, the coverage info-view legend) resolves through `effectiveDef()` rather than reading
+`SERVICE_TYPES[id]` directly, so a historic city's services — including the demo city's fixed
+civic-block layout in `src/demo/DemoCity.js`, which this module doesn't control — are costed at
+period scale without any other module needing to know about eras.
+
+The remaining `com-low`/`com-high` for `german`+`historic`/`american`+`historic` and the zone-taxonomy
+question beyond `office`/`ind` (should `res-high` itself be capped for a historic era?) are open scope
+— see `BACKLOG.md` `FUNC-2` for exactly what's built vs. remaining.
 
 Two more `cityStyle`-adjacent ideas are tracked in `BACKLOG.md` rather than duplicated here: historic/
 landmark buildings for the German style (`UX-1`) and a `cityStyle`-aware vehicle mix (`UX-2`, shipped).

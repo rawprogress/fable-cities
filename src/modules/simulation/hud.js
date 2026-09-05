@@ -101,7 +101,9 @@ export function createSimHud(ctx, api, opts = {}) {
   }
   const svc = $('.svc');
   for (const id of SERVICE_IDS) {
-    const d = SERVICE_TYPES[id];
+    // Era-aware name (a historic city's "power" reads as "Communal Mill", etc.) — see
+    // services.js's effectiveDef()/HISTORIC_SERVICE_OVERRIDES.
+    const d = (api.services && api.services.effectiveDef(id)) || SERVICE_TYPES[id];
     svc.insertAdjacentHTML('beforeend', `<div class="ic">${d.icon}</div><div class="n">${d.name}</div><div class="b"><i data-k="${id}"></i></div><div class="c" data-c="${id}"></div>`);
   }
   const feed = $('.feed');
