@@ -62,14 +62,13 @@ must not error; warnings are fine, not yet a hard gate) + `npm run test:unit`
 
 ## Open backlog (summary)
 
-7 open items, 1 in progress (`FUNC-2`). Full detail and IDs in
-`BACKLOG.md` — this summary was last refreshed 2026-09-05 after this
-session shipped `TEST-2` on top of several other sessions' work landing on
-`main` within the same window (see Recent context below; there were **4+
-other agent sessions concurrently active in their own locked worktrees**
-while this one ran, per `git worktree list` — none touched, none collided).
-Re-check the actual counts before trusting this paragraph if it's been a
-while, especially right now.
+6 open items, 2 in progress (`FUNC-2`, `INFRA-1`). Full detail and IDs in
+`BACKLOG.md` — this summary was last refreshed 2026-09-05 after pushing a
+fresh no-history `CitySphere` snapshot (see Recent context below; there
+were **4+ other agent sessions concurrently active in their own locked
+worktrees** while this ran, per `git worktree list` — none touched, none
+collided). Re-check the actual counts before trusting this paragraph if
+it's been a while, especially right now.
 
 - 🎯 Functionality: `FUNC-2` (historic-era toggle — mechanism +
   chinese-historic pair (now including `com-low`/`com-high`) + roads'
@@ -79,12 +78,13 @@ while, especially right now.
   2026-09-05.
 - 🎨 UI/UX: none open — `UX-1` (German landmarks), `UX-2` (German vehicle
   mix), `UX-3` (modal focus trap) all shipped 2026-09-05.
-- 🧪 Testing: none open — `TEST-1` (unit tests) and `TEST-2` (e2e tier)
-  both shipped 2026-09-05.
-- ⚙️ Infrastructure: `INFRA-1` (rename/fork), `INFRA-5`–`INFRA-9` — the
-  parity-with-Compass PM/quality initiative plus the stale-homepage-link
-  finding. `INFRA-2`/`INFRA-3`/`INFRA-4` (tracker, `AGENTS.md`, ESLint)
-  already shipped.
+- 🧪 Testing: none open — `TEST-1` (unit tests), `TEST-2` (e2e tier), and
+  `TEST-3` (`hash2()` order-sensitivity fix) all shipped 2026-09-05.
+- ⚙️ Infrastructure: `INFRA-1` (rename/fork — name chosen, first
+  `CitySphere` snapshot pushed 2026-09-05, fuller rename still ongoing, in
+  progress), `INFRA-5`–`INFRA-9` — the parity-with-Compass PM/quality
+  initiative plus the stale-homepage-link finding. `INFRA-2`/`INFRA-3`/
+  `INFRA-4` (tracker, `AGENTS.md`, ESLint) already shipped.
 - 🐞 Bugs: none open — `BUG-1` through `BUG-7` all shipped 2026-09-04.
 - 🔒 Security: none open — `SEC-1` (unclamped `?map=`) shipped 2026-09-04,
   `SEC-2` (`html:` escape-hatch footgun) shipped 2026-09-05.
@@ -100,7 +100,59 @@ while, especially right now.
   `path`) instead of trusting the default until `INFRA-1` resolves the
   remote situation.
 
+- **Two remotes now exist — don't confuse them.** `origin`
+  (`rawprogress/fable-cities`, untouched upstream, never push here) and
+  `citysphere` (`https://github.com/ehjerpe447/CitySphere`, Erik's own repo,
+  a periodically-refreshed **snapshot** target with its own unrelated
+  single-commit history, not a normal push target for local `main`'s
+  incremental commits — see `AGENTS.md`'s sticky decision and `INFRA-1`).
+  A plain `git push` with no remote argument still resolves against
+  whatever `main`'s upstream tracking is set to (currently `origin`, unset
+  for pushing) — always name the remote explicitly.
+
 ## Recent context
+
+### 2026-09-05 (CitySphere v0.10.0 — fresh no-history snapshot pushed, INFRA-1 partial)
+Erik asked to commit and push completed fable-cities changes. Local `main`
+had nothing uncommitted, but "push" was ambiguous against a documented
+constraint: `origin` is still the untouched upstream (`INFRA-1`), so a plain
+push there would be wrong. Flagged this instead of guessing and asked —
+Erik's actual want was narrower and different from a normal push: a
+brand-new repo (`https://github.com/ehjerpe447/CitySphere`, already created
+by Erik, empty) seeded from the current codebase but **without** the
+fable-cities development history, as a fresh start. Asked two follow-up
+questions before touching anything irreversible-feeling (a new public
+repo's first commit): whether to rename package.json/title/README now
+(yes, partially — "naming work is ongoing") and the exact version (0.10.0,
+tagged).
+
+**Mechanism, done in a disposable worktree, never touching local `main`:**
+branched a worktree from local `main` as usual, edited only `package.json`
+(`name`→`citysphere`, `version`→`0.10.0`), `index.html` (`<title>`), and
+`README.md` (H1) — left `LICENSE`/`THIRD-PARTY-NOTICES.md` and
+`package.json`'s `repository`/`homepage` fields untouched (out of the
+confirmed scope; `repository`/`homepage` are `INFRA-9`'s job). Ran the full
+gate first (`lint`/`test:unit`/`build`/`test:e2e`, all green) to confirm the
+rename didn't break anything. Then `git checkout --orphan
+citysphere-v0.10.0-init`, `git add -A`, one commit (621 files, no parent),
+`git tag v0.10.0`, added a new remote `citysphere`, pushed the orphan branch
+to `citysphere`'s `main` and the tag. Verified via `gh repo view`/`gh api`
+that the push landed as a single root commit with the tag present, nothing
+else. Deleted the temporary worktree and local branches afterward — local
+`main`, `origin`, and the working tree's actual identity (still says
+"fable-cities" throughout) are exactly as they were before this session.
+
+Also updated `BACKLOG.md`'s `INFRA-1` (now `[~]` in progress, documenting
+what shipped vs. what's still open) and added the two-remotes sticky
+decision to `AGENTS.md` above, since this is a workflow future sessions
+need to understand correctly — in particular, that `citysphere` is not
+something to `git push` incrementally to.
+
+**Left for next session:** the rest of `INFRA-1`'s original scope
+(`repository`/`homepage` fields, `INFRA-9`, any remaining internal
+"fable-cities" references, local directory rename) is still open, plus the
+open question of whether `citysphere` stays a one-off/periodic snapshot
+target or eventually becomes this checkout's real `origin`.
 
 ### 2026-09-05 (E2E test tier shipped — TEST-2)
 Asked to execute `TEST-2`. Read `tools/check.mjs` first: it's a single-URL
