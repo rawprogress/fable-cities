@@ -69,12 +69,13 @@ must not error; warnings are fine, not yet a hard gate) + `npm run test:unit`
 
 ## Open backlog (summary)
 
-9 items not yet shipped, 1 in progress (`INFRA-1`) — `FUNC-2` closed out
-(pre-industrial services/economy reinterpretation, its last remaining
-piece) and `BUG-8` (this session's investigated-but-unreproduced hang
-report) both landed 2026-09-05, in two concurrent sessions merged together
-here. Full detail and IDs in `BACKLOG.md`. Re-check the actual counts
-before trusting this paragraph if it's been a while.
+8 items not yet shipped, 1 in progress (`INFRA-1`, now unblocked — see
+below) — `FUNC-2` closed out (pre-industrial services/economy
+reinterpretation, its last remaining piece), `INFRA-10` closed as decided
+("Civic Weave"), and `BUG-8` (this session's investigated-but-unreproduced
+hang report) all landed 2026-09-05, across several concurrent sessions
+merged together here. Full detail and IDs in `BACKLOG.md`. Re-check the
+actual counts before trusting this paragraph if it's been a while.
 
 - 🎯 Functionality: `FUNC-4` (no bankruptcy consequence) is the only open
   item — `FUNC-1` (Chinese style), `FUNC-2` (historic-era toggle — full
@@ -85,13 +86,13 @@ before trusting this paragraph if it's been a while.
   mix), `UX-3` (modal focus trap) all shipped 2026-09-05.
 - 🧪 Testing: none open — `TEST-1` (unit tests), `TEST-2` (e2e tier), and
   `TEST-3` (`hash2()` order-sensitivity fix) all shipped 2026-09-05.
-- ⚙️ Infrastructure: `INFRA-1` (rename/fork — a provisional `CitySphere`
-  snapshot was pushed, then independently contradicted by `INFRA-10`'s own
-  research; final name still undecided, in progress), `INFRA-5`–`INFRA-9`,
-  `INFRA-10` (naming research — five finalists, not yet decided) — the
-  parity-with-Compass PM/quality initiative plus the stale-homepage-link
-  finding. `INFRA-2`/`INFRA-3`/`INFRA-4` (tracker, `AGENTS.md`, ESLint)
-  already shipped.
+- ⚙️ Infrastructure: `INFRA-1` (rename to the decided name "Civic Weave" —
+  GitHub repo rename, local `main`'s package.json/title/README, domain
+  purchase, in progress now that `INFRA-10` picked a name), `INFRA-5`–`INFRA-9`
+  — the parity-with-Compass PM/quality initiative plus the stale-homepage-link
+  finding (`INFRA-9`, naturally sequenced with `INFRA-1`). `INFRA-2`/`INFRA-3`/
+  `INFRA-4` (tracker, `AGENTS.md`, ESLint) and `INFRA-10` (naming research —
+  decided "Civic Weave") already shipped.
 - 🐞 Bugs: `BUG-8` (reported `?style=american&era=historic` hang — investigated
   2026-09-05, not reproduced, left open pending recurrence). `BUG-1` through
   `BUG-7` all shipped 2026-09-04.
@@ -119,7 +120,75 @@ before trusting this paragraph if it's been a while.
   whatever `main`'s upstream tracking is set to (currently `origin`, unset
   for pushing) — always name the remote explicitly.
 
+- **A `citysphere` refresh is two racy git operations, not one push — see
+  the 2026-09-05 incident below before ever doing this again.** Confirmed
+  live: a concurrent session pushed raw local `main` (full incremental
+  history, `fable-cities` identity intact) straight to `citysphere`'s
+  `main` for ~3.5 minutes before a second session's correct orphan-snapshot
+  push overwrote it. All worktrees in this repo share one `.git`, so there
+  is no lock stopping two sessions from racing this refresh at the same
+  time — check `git reflog show citysphere/main` for a plain-`main` SHA
+  (not a same-day snapshot commit) before assuming the last known-good
+  push is still what's live, and never run a bare `git push citysphere
+  main`/`git push citysphere HEAD:main` — always build the orphan commit
+  first (see `AGENTS.md`'s `citysphere` sticky decision for the exact
+  steps) and confirm with Erik which approach before pushing, per this
+  file's own incident note.
+
 ## Recent context
+
+### 2026-09-05 (Incident: a concurrent session briefly pushed raw `main` to `citysphere`, corrected by chance)
+Erik asked to push the day's work (the `BUG-8` investigation below, merged
+into local `main` at `aeb8080`) to the `citysphere` remote. Followed
+`AGENTS.md`'s documented refresh pattern after confirming the approach with
+Erik: built a fresh orphan commit from `main`'s current tree in a throwaway
+worktree (`/tmp/citysphere-snapshot-refresh`), renamed `package.json`,
+`index.html`'s `<title>`, and the README H1 to CitySphere (same minimal
+pass as `v0.10.0`), ran `npm ci && npm run build` to confirm it actually
+builds, then force-pushed that orphan commit to `citysphere`'s `main` and
+tagged it `v0.11.0`.
+
+**While doing this, noticed a stray, already-self-cleaned-up worktree**
+(`.claude/worktrees/citysphere-refresh`, branch `citysphere-v0.11.0-init`,
+no commits) that hadn't existed before this session started. Investigating
+it (Erik asked directly) surfaced a real incident via `git reflog show
+citysphere/main` — all worktrees in this repo share one `.git`, so every
+push from any of them lands in the same local reflog regardless of which
+worktree ran it:
+
+| Time (2026-09-05) | Pushed to `citysphere/main` |
+| --- | --- |
+| 08:31 | `fc29293` — the original `v0.10.0` orphan snapshot (prior session) |
+| **18:16:47** | **`aeb8080` — plain local `main` itself: full incremental fable-cities history, `package.json` still named `fable-cities`, not an orphan snapshot** |
+| 18:20:11 | `2929656` — this session's correct orphan `v0.11.0` snapshot, force-pushed over it |
+
+For about 3.5 minutes, `github.com/ehjerpe447/CitySphere`'s `main` branch
+was live with unrebranded fable-cities content and its full unrelated
+commit history — a direct violation of the `citysphere` sticky decision in
+`AGENTS.md`. The `citysphere-v0.11.0-init` branch name strongly suggests a
+concurrent session attempting this exact same "push to citysphere" request
+independently, skipping the orphan-commit step and pushing raw `main`
+directly, then cleaning up its own worktree without fixing (or apparently
+noticing) what it had left live on the remote. This session's later push
+happened to land after theirs and overwrote it correctly — not something
+done on purpose to fix a known problem, just win-by-timing.
+
+**Current state confirmed correct:** `git ls-remote` on `citysphere` shows
+`main` and tag `v0.11.0` both at `2929656` (the proper orphan snapshot);
+`v0.10.0`'s tag is untouched. No further action needed on the remote itself.
+Added the "Known pitfalls" entry above so a future session checks
+`citysphere/main`'s reflog before trusting the last-known-good state, and
+never runs a bare push to that remote.
+
+**Note added merging this entry in:** this incident happened concurrently
+with, and was discovered/written up after, the "Naming decided: Civic
+Weave" session below — that session's own uncommitted doc edits (found
+sitting in the shared main checkout while merging this entry) already knew
+about and referenced this session's `v0.11.0` push, correctly flagging that
+the `CitySphere` snapshot(s) now need migrating to Civic Weave rather than
+being treated as done. Nothing here contradicts that — this entry is purely
+about the race-condition mechanics of the push itself, not the naming
+decision.
 
 ### 2026-09-05 (Naming decided: "Civic Weave" — INFRA-10 closed, INFRA-1 unblocked)
 Erik picked **Civic Weave** from `INFRA-10`'s five finalists — the team's own top bet (the only name across 102 candidates that was an outright #1 pick from the persona closest to this game's real audience, because it names the actual zoning/transit/land-use mechanic rather than decorating it). `INFRA-10` closed as `[x]` decided; `INFRA-1` rewritten with a concrete execution checklist (GitHub repo rename, local `main` package.json/title/README, `INFRA-9`'s stale homepage link, a domain purchase since `civicweave.com` came back speculator-held in the round-three domain check, local directory rename) and bumped to P2 now that it's unblocked. `AGENTS.md`'s `CitySphere` sticky decision updated to say plainly that Civic Weave is the real name and the `CitySphere` snapshot(s) need migrating, not treating as settled.
