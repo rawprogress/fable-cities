@@ -31,30 +31,33 @@ scope, see `BACKLOG.md` `FUNC-2`.
 
 ## Stack
 
-Vite 8 + Three.js r185 + vanilla JS, Node >=20.19. A Puppeteer-driven smoke
-test (`tools/check.mjs`), ESLint 9 (flat config, `npm run lint`, `INFRA-4`
-shipped), and Vitest 5 (`npm run test:unit`, `TEST-1` shipped) are the
-automated checks today — no CI yet (backlogged: `TEST-2`, `INFRA-5`).
+Vite 8 + Three.js r185 + vanilla JS, Node >=20.19. ESLint 9 (flat config,
+`npm run lint`, `INFRA-4` shipped), Vitest 5 (`npm run test:unit`, `TEST-1`
+shipped), and a Puppeteer-driven e2e tier (`npm run test:e2e`, `TEST-2`
+shipped — a throwaway server per run, checked against every shipped
+`cityStyle`/`cityEra` combo) are the automated checks today — no CI yet
+(backlogged: `INFRA-5`).
 
 ## Test counts
 
 82 unit tests across 4 files under `tests/unit/` (`random`, `config`,
 `generators`, `vehicleModels` — see `TEST-1` in `BACKLOG.md` for exactly
-what each covers). `TEST-2` (formalize `tools/check.mjs` as `test:e2e`) is
-backlogged, not started.
+what each covers), plus an e2e run (`npm run test:e2e`) covering 4
+`(cityStyle, cityEra)` combos (`american`, `german`, `chinese`,
+`chinese`+`historic`).
 
 ## Pre-ship checklist
 
 See `AGENTS.md` §Pre-flight — today's real gate is `npm run lint` (config
 must not error; warnings are fine, not yet a hard gate) + `npm run test:unit`
-+ `npm run build` + `npm run check`, all green, plus a `BACKLOG.md`/tracker
-update.
++ `npm run build` + `npm run test:e2e`, all green, plus a
+`BACKLOG.md`/tracker update.
 
 ## Open backlog (summary)
 
-8 open items, 1 in progress (`FUNC-2`). Full detail and IDs in
+7 open items, 1 in progress (`FUNC-2`). Full detail and IDs in
 `BACKLOG.md` — this summary was last refreshed 2026-09-05 after this
-session shipped `TEST-1` on top of several other sessions' work landing on
+session shipped `TEST-2` on top of several other sessions' work landing on
 `main` within the same window (see Recent context below; there were **4+
 other agent sessions concurrently active in their own locked worktrees**
 while this one ran, per `git worktree list` — none touched, none collided).
@@ -67,8 +70,8 @@ while, especially right now.
   (Chinese style) and `FUNC-3` (save/load) shipped 2026-09-05.
 - 🎨 UI/UX: none open — `UX-1` (German landmarks), `UX-2` (German vehicle
   mix), `UX-3` (modal focus trap) all shipped 2026-09-05.
-- 🧪 Testing: `TEST-2` (formalize e2e smoke test) only — `TEST-1` (unit
-  tests) shipped 2026-09-05, this session.
+- 🧪 Testing: none open — `TEST-1` (unit tests) and `TEST-2` (e2e tier)
+  both shipped 2026-09-05.
 - ⚙️ Infrastructure: `INFRA-1` (rename/fork), `INFRA-5`–`INFRA-9` — the
   parity-with-Compass PM/quality initiative plus the stale-homepage-link
   finding. `INFRA-2`/`INFRA-3`/`INFRA-4` (tracker, `AGENTS.md`, ESLint)
@@ -89,6 +92,63 @@ while, especially right now.
   remote situation.
 
 ## Recent context
+
+### 2026-09-05 (E2E test tier shipped — TEST-2)
+Asked to execute `TEST-2`. Read `tools/check.mjs` first: it's a single-URL
+Puppeteer smoke check that needs a dev server already running at the target
+URL — every prior session's verification notes confirm this ("started
+`npm run dev`, ran `tools/check.mjs --url ...`"). The backlog item's own
+wording ("thin wrapper... keeping the script's own `--url`/`--frames`
+flags") reads like it wants a passthrough alias, but it also says the
+result should "run against each of the `cityStyle` values ... so a
+style-specific regression doesn't slip through untested" — a single-URL
+passthrough can't do that on its own, so built a small orchestrator instead
+of a literal alias.
+
+**Refactor, not a rewrite:** extracted `tools/check.mjs`'s per-check logic
+into an exported `runCheck(url, frames)` returning a result object, guarded
+the existing CLI entry point (`process.argv[1] === fileURLToPath(import.meta.url)`)
+so importing the file doesn't trigger it, and verified byte-for-byte
+unchanged CLI output/exit-code behavior by running `node tools/check.mjs
+--url ...` against a manually-started dev server both before and after.
+
+**New `tools/test-e2e.mjs` (`npm run test:e2e`):** grabs a free port itself
+(`net.createServer().listen(0)` then close), starts a throwaway Vite server
+via Vite's own JS API (`createServer({ server: { port, strictPort: false }
+})` — deliberately overriding `vite.config.js`'s `strictPort:true`, which
+exists for the *shared* dev port `5180`), runs `runCheck()` against
+`american`/`german`/`chinese`/`chinese+historic` (every `(cityStyle,
+cityEra)` combo that actually ships — checked `ARCHITECTURE.md` §5/§5b and
+`BACKLOG.md`'s `FUNC-2` entry rather than assuming), tears the server down
+in a `finally`, exits 1 if any combo failed. Picking a dynamic free port
+instead of a fixed one was deliberate, not incidental: this repo routinely
+has several concurrent agent sessions (4+ were active in their own locked
+worktrees again this session, per `git worktree list`), each potentially
+running their own `npm run dev` on `5180` — a hardcoded second port would
+just move the collision problem, not solve it.
+
+**Deliberately out of scope, documented rather than silently dropped:**
+`tools/playtest.mjs` (41 KB, runs extended simulated gameplay) and
+`tools/uishot.mjs` — both far exceed this item's "fast-ish smoke gate" S
+effort estimate; the backlog item's own wording flagged them as
+conditional ("if they're in-scope"), so leaving them out is answering that
+question, not ignoring it.
+
+Also simplified `AGENTS.md`'s pre-flight checklist: replaced the old
+"`npm run check` against a running `npm run dev`" step with `npm run
+test:e2e` directly, since the new script needs no dev server started first
+and checks strictly more (4 styles vs. 1 URL) — a genuine simplification,
+not scope creep, since it removes a manual step rather than adding one.
+
+Verification: `npm run test:e2e` — all 4 targets `OK`, 0 console errors, 0
+failed modules each, exit code 0 confirmed separately via `$?`. `npm run
+lint` — 0 errors, same 126 pre-existing warnings, none new. `npm run
+test:unit` — 82/82 still green (untouched by this change). `npm run build`
+clean.
+
+**Left for next session:** `TEST-2` was the last thing blocking `INFRA-6`
+(local pre-push hook) — that's now unblocked and ready to pick up. `INFRA-5`
+(CI) is separately still blocked on `INFRA-1` (rename/fork).
 
 ### 2026-09-05 (Unit tests shipped — TEST-1; INFRA-4 confirmed already done)
 Asked to execute `INFRA-4` and `TEST-1`. Re-read this tracker first and found
