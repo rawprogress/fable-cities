@@ -390,15 +390,24 @@ function growthStep(dt) {
   // new buildings on empty lots
   const boost = starterBoost(lots.length - entries.size);
   for (const lot of lots) {
-    if (lot.buildingId != null || byLot.has(lot.id)) continue;
+    // An abandoned building (economy.js decay rule) still occupies its lot but no longer blocks it:
+    // it redevelops at the same demand-driven pace as a fresh empty lot, instead of forever.
+    let occupant = null;
+    if (lot.buildingId != null || byLot.has(lot.id)) {
+      occupant = byLot.get(lot.id);
+      if (!occupant || occupant.b.state !== 'abandoned') continue;
+    }
     if (!TYPES.includes(lot.type)) continue;
     const p = (hours / MEAN_FILL_HOURS) * demandFor(lot.type) * growthRate * boost;
     if (rng() >= p) continue;
-    const t = ctxRef.world.terrain;
-    if (t && typeof t.isWater === 'function' && t.isWater(lot.x, lot.z)) continue;
+    if (!occupant) {
+      const t = ctxRef.world.terrain;
+      if (t && typeof t.isWater === 'function' && t.isWater(lot.x, lot.z)) continue;
+    }
     let level = 1;
     if (rng() < landValue * 0.9) level++;
     if (rng() < landValue * 0.35) level++;
+    if (occupant) remove(occupant.b.id);
     spawn(lot, { level });
   }
   // construction progress and ageing

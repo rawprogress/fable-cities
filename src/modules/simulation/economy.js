@@ -65,6 +65,20 @@ const MAX_MOVE_IN_PER_HOUR = 2;    // households per building per hour (a tower 
 const SETTLE_HOURS = 18;           // a just-finished home counts as pipeline, not oversupply, for its first day
 const TARGET_OCCUPANCY = 0.94;     // natural vacancy: a healthy city is never 100 % full
 const HOUSEHOLD_SIZES = [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4, 5]; // drawn per move-in, mean 2.38 ≈ HOUSEHOLD_SIZE
+
+// --- decay / abandonment --------------------------------------------------------------------------
+// Growth takes MATURE_AGE (14 game hours, buildings/index.js) to even become eligible to level up, and
+// draining a residential building to zero households under sustained max-unhappiness already takes on
+// the order of a hundred+ game hours at the leaveRate above — decay must sit well above that timescale
+// again, or a building would flicker abandoned the moment it dips empty. 240 game hours (10 game days,
+// ~80 real minutes at 1x speed) is long enough to be a deliberate, sustained collapse rather than noise.
+const ABANDON_VACANT_HOURS = 240;  // residential: consecutive hours with zero households before decay
+const ABANDON_DEMAND_HOURS = 240;  // commercial / industrial / office: consecutive hours of collapsed class demand
+const ABANDON_DEMAND_FLOOR = 0.05; // demand at/under this level counts as "collapsed"
+// Job buildings share one city-wide demand signal per class, so many of them cross the collapse
+// threshold in the same hour; this per-hour roll (after the threshold) staggers when each actually
+// abandons instead of emptying a whole industrial district in a single tick.
+const ABANDON_ROLL_CHANCE = 0.02;
 // A founding village is self-employed (shops, farms, trades). Without this floor a residential-only
 // start is 100 % unemployed, happiness falls to the clamp and the first residents move straight out.
 function informalJobs(pop) { return Math.min(45, 10 + pop * 0.08); }
@@ -240,6 +254,15 @@ export class Economy {
             st.occ = st.hh > 0 ? Math.max(0, st.occ - avg) : 0;
           }
         }
+        // decay: a building that sits fully vacant (every household has left) for a sustained
+        // stretch is abandoned — the top-of-loop guard above then excludes it from every economic
+        // tally from the next hour on, and buildings/index.js frees its lot for redevelopment.
+        if (st.hh === 0) {
+          st.vacantHours = (st.vacantHours || 0) + 1;
+          if (st.vacantHours >= ABANDON_VACANT_HOURS) b.state = 'abandoned';
+        } else {
+          st.vacantHours = 0;
+        }
         pop += st.occ;
         households += st.hh;
         if (seenTag - st.since >= SETTLE_HOURS) { settledCap += cap; settledPop += st.occ; }
@@ -257,6 +280,16 @@ export class Economy {
         st.cap = cap;
         jobs[cls] += cap;
         if (cls === 'industrial') pollutionSources.push(b);
+        // decay: no per-building job-fill is tracked (jobs are pooled city-wide), so a sustained
+        // collapse of the whole class's demand — last hour's reading; this hour's lands in step 6 —
+        // stands in for "every worker left this building".
+        const classDemand = e.demand[cls];
+        if (Number.isFinite(classDemand) && classDemand <= ABANDON_DEMAND_FLOOR) {
+          st.starvedHours = (st.starvedHours || 0) + 1;
+          if (st.starvedHours >= ABANDON_DEMAND_HOURS && this.rng() < ABANDON_ROLL_CHANCE) b.state = 'abandoned';
+        } else {
+          st.starvedHours = 0;
+        }
       }
     }
     if (bVersion !== this._lastBuildingsVersion || this._buildingSource) {
