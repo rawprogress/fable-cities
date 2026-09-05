@@ -102,6 +102,64 @@ while, especially right now.
 
 ## Recent context
 
+### 2026-09-05 (PAUSED mid-FUNC-2 — handoff for whoever resumes this)
+Asked to "Finish FUNC-2" (the historic-era toggle epic). Split the remaining
+scope into parallel worktree agents; then asked to pause to prioritize
+another session, mid-merge. State at pause:
+
+**Already merged to `main` this pass** (all verified green — build/lint/
+test:unit): historic-era cobblestone roads with no lane markings (reuses the
+existing `cobble` asset, no download); chinese-historic `com-low`/`com-high`
+commercial recipes (arcaded shopfront/mixed-use, rounds out all four
+chinese-historic zone types alongside the earlier res-low/res-high proof
+slice).
+
+**Reviewed, verified green, and READY TO MERGE but NOT YET MERGED:**
+worktree `worktree-agent-a8777a81619ddcb8d` (path
+`.claude/worktrees/agent-a8777a81619ddcb8d`, commit `1bf3fcf`, 3 commits
+ahead of and 0 behind `main` as of `367dc73`) — the big piece: a horse-drawn
+`wagon`/`cart` non-motorized traffic mode (new `VEHICLE_SPECS` kinds, horse
+baked into each shell since TrafficSim only simulates one body per vehicle),
+`german-historic`/`american-historic` `res-low`/`res-high` building recipes
+(Fachwerk jettied houses; frontier clapboard + false-front Main Street), and
+a UI-level zoning-palette restriction hiding `office`/`ind` for exactly
+those two (style,era) pairs (`src/modules/ui/toolbar.js`'s new `itemsOf()`
+filter). I reviewed the diff in detail (VehicleModels.js's `weight:0` +
+`activeVehicleIds()` mesh-count-regression guard, the roof-pitch-radians bug
+it caught and fixed, the toolbar filter applied consistently everywhere
+`cat.items` was read) and it's solid — **the merge itself is what's
+outstanding**, blocked only because another concurrent session had an
+uncommitted edit sitting directly in this shared main checkout
+(`BACKLOG.md`, adding a new `INFRA-10` naming-research item) at the moment I
+went to merge. Per protocol, I did not stash/discard/overwrite that — I was
+waiting for it to be committed, then paused before it cleared.
+
+**Next step to resume:** confirm `git status` is clean on `main`, then
+`git merge --no-ff worktree-agent-a8777a81619ddcb8d` (message: "Merge FUNC-2:
+non-motorized traffic + german-historic/american-historic buildings + zoning
+restriction"), run `npm run build && npm run lint && npm run test:unit`,
+then remove that worktree/branch.
+
+**Still open after that merge lands** — FUNC-2 stays `[~]` in progress:
+- **Services/economy historic reinterpretation** — the last item in
+  FUNC-2's remaining scope (modern city services/info-views like power,
+  pollution may not translate to a pre-industrial setting). Not started;
+  was intentionally held until the traffic/buildings/zoning piece landed
+  since it may depend on those zone-taxonomy decisions.
+- A `spawn_task` suggestion was flagged mid-session (by the traffic/buildings
+  agent) for `src/modules/props/PropScatter.js`'s independent roadside
+  car-scattering system — it's era-unaware and untouched by this pass. The
+  user has since started that as its own separate session
+  (`task_ec4d5cda`, "Make PropScatter.js curbside cars style/era-aware"),
+  running independently — don't duplicate it here.
+
+**Concurrency note for whoever resumes:** multiple other Fable Cities
+sessions are active on `main` in parallel throughout this work (shipped
+TEST-1, TEST-2, UX-1/2/3, SEC-2, and an in-progress `INFRA-10` naming
+research item during this session alone). Re-check `git log --oneline -5
+main` and `git status` fresh before doing anything — don't trust this
+note's commit hashes to still be `main`'s tip.
+
 ### 2026-09-05 (E2E test tier shipped — TEST-2)
 Asked to execute `TEST-2`. Read `tools/check.mjs` first: it's a single-URL
 Puppeteer smoke check that needs a dev server already running at the target
