@@ -21,7 +21,7 @@ workspace's §Wiring — don't fork the two.
 | Smoke test | `tools/check.mjs` — Puppeteer-driven, loads the game in real Chrome, asserts no console errors |
 | Lint | ESLint 9, flat config (`eslint.config.js`) — see `npm run lint` below |
 | Unit tests | Vitest (`test:unit` below), pure-logic modules only — `TEST-1` |
-| E2E / integration | `tools/check.mjs` smoke test only; not yet formalized as `npm run test:e2e` — `TEST-2` |
+| E2E / integration | `tools/check.mjs` (single URL) + `tools/test-e2e.mjs` (every shipped style/era combo) — `npm run test:e2e` below, `TEST-2` |
 | CI | None yet — backlogged as `INFRA-5` |
 
 ## Commands
@@ -32,13 +32,10 @@ workspace's §Wiring — don't fork the two.
 | `npm run build` | Production build |
 | `npm run preview` | Serve the production build, port `5174` |
 | `npm run shot` | `tools/shot.mjs` — Puppeteer screenshot capture |
-| `npm run check` | `tools/check.mjs` — smoke test: boots the game, exits 1 on module failure or console errors |
+| `npm run check` | `tools/check.mjs` — smoke test against one URL (default `http://127.0.0.1:5180/`, override with `--url`/`--frames`): boots the game, exits 1 on module failure or console errors. Needs a dev server already running (e.g. `npm run dev`) |
+| `npm run test:e2e` | `tools/test-e2e.mjs` — the full e2e gate: spins its own throwaway Vite server on a dynamically free port (never `5180`, so it can't collide with anyone's `npm run dev`), runs `tools/check.mjs`'s `runCheck()` against every shipped `(cityStyle, cityEra)` combo (`TARGETS` in that file), tears the server down, exits 1 if any combo failed. Self-contained — no dev server needed first |
 | `npm run lint` | `eslint src tools tests` — flat config in `eslint.config.js`; rules inlined from the workspace's shared `eslint.config.base.mjs` (see that file's comment for why) |
 | `npm run test:unit` | `vitest run` (config: `vitest.config.js`) — pure-logic modules under `tests/unit/**/*.test.js`; Node environment, no DOM/WebGL (see `TEST-1`'s scope note below) |
-
-`npm run test:e2e` doesn't exist yet — see `TEST-2` in `BACKLOG.md`. Add it
-to this table the moment it ships; don't let this file drift behind the
-tooling.
 
 **`test:unit` scope, so it doesn't drift as the codebase grows:** only
 modules with zero DOM/WebGL/Three.js-scene-graph dependency belong here —
@@ -59,14 +56,14 @@ stay `TEST-2`'s job, not this tier's.
    expected; not yet wired as a hard gate — see `BACKLOG.md`).
 2. `npm run test:unit` — must be all green.
 3. `npm run build` — must succeed.
-4. `npm run check` (against a running `npm run dev`, or the URL/frame flags
-   it already accepts) — must exit 0, no console errors.
+4. `npm run test:e2e` — must be all green (self-contained; no need to start
+   `npm run dev` first — see `test:e2e` in the Commands table above). Use
+   the narrower `npm run check --url ...` directly instead when iterating on
+   one specific style/scene and the full multi-target run is overkill.
 5. Update `BACKLOG.md` and `PROJECT_TRACKER.md` for anything the change
    affects.
 6. The user's "Execute X" is sign-off — don't ask again unless the result
    diverges materially from what was asked (per `AGENT_PROTOCOL.md`).
-
-Once `TEST-2` (e2e) ships, add `npm run test:e2e` as a step here too.
 
 ## Post-flight
 
