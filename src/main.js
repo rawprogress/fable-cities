@@ -53,6 +53,11 @@ async function boot() {
   engine.onAfterRender(() => input.endFrame());
   engine.start();
 
+  // --- persistence (FUNC-3): imported directly like menu.js, so a save can be offered/applied
+  // before module init picks the seed, and replayed once modules are ready (see its file header) ---
+  const persistence = await import('./modules/persistence/index.js');
+  const saveMeta = (() => { try { return persistence.readSaveMeta(); } catch (err) { return null; } })();
+
   // --- start screen: runs BEFORE module init so it can choose the seed the world is built from ---
   if (config.menu) {
     try {
@@ -60,16 +65,35 @@ async function boot() {
       ctx.modules.menu = menu;
       menuModule = menu;
       document.getElementById('loading')?.classList.add('hidden');
-      const choice = await menu.showStartScreen(ctx);
+      const choice = await menu.showStartScreen(ctx, { saveMeta });
       if (choice) {
-        if (Number.isFinite(choice.seed)) {
-          config.seed = choice.seed;
-          world.seed = choice.seed;
-          world.rng = makeRng(choice.seed);
+        if (choice.mode === 'continue') {
+          const saved = persistence.readSave();
+          if (saved) {
+            if (Number.isFinite(saved.meta.seed)) {
+              config.seed = saved.meta.seed;
+              world.seed = saved.meta.seed;
+              world.rng = makeRng(saved.meta.seed);
+            }
+            if (saved.meta.cityName) world.economy.cityName = saved.meta.cityName;
+            if (saved.meta.cityStyle) { config.cityStyle = saved.meta.cityStyle; world.cityStyle = saved.meta.cityStyle; }
+            config.demo = false;
+            ctx.pendingLoad = saved;
+          } else {
+            // vanished or corrupted between the menu check and now — fall back to a fresh map, never crash
+            console.warn('[main] save selected but unreadable, starting a new city instead');
+            config.demo = false;
+          }
+        } else {
+          if (Number.isFinite(choice.seed)) {
+            config.seed = choice.seed;
+            world.seed = choice.seed;
+            world.rng = makeRng(choice.seed);
+          }
+          if (choice.cityName) world.economy.cityName = choice.cityName;
+          if (choice.cityStyle) { config.cityStyle = choice.cityStyle; world.cityStyle = choice.cityStyle; }
+          config.demo = choice.mode === 'demo';
         }
-        if (choice.cityName) world.economy.cityName = choice.cityName;
-        if (choice.cityStyle) { config.cityStyle = choice.cityStyle; world.cityStyle = choice.cityStyle; }
-        config.demo = choice.mode === 'demo';
         ctx.startChoice = choice;
         events.emit('game:start', choice);
       }
@@ -125,8 +149,29 @@ async function boot() {
     }
   }
 
-  // --- demo city ---
-  if (config.demo) {
+  // --- load a save (FUNC-3), or build the demo city ---
+  if (ctx.pendingLoad) {
+    setLoading(0.92, 'Restoring your city');
+    try {
+      const ok = persistence.loadCity(ctx, ctx.pendingLoad);
+      ctx.moduleStatus.persistence = { ok };
+      if (!ok) console.warn('[main] saved city failed to load; continuing with whatever was restored');
+      // A player's city can be anywhere on the map (wherever they laid their first road) — unlike
+      // the demo city, nothing re-points the stock camera presets at it, so open over its centroid
+      // instead of whatever empty terrain the default 'city' preset happens to frame.
+      const nodes = world.roads.nodes ? [...world.roads.nodes.values()] : [];
+      if (nodes.length) {
+        let sx = 0, sz = 0;
+        for (const n of nodes) { sx += n.x; sz += n.z; }
+        debug.presets.savedcity = { target: { x: sx / nodes.length, z: sz / nodes.length }, distance: 420, yaw: 0.6, pitch: 0.55 };
+        config.cam = 'savedcity';
+      }
+    } catch (err) {
+      console.error('[main] failed to restore saved city', err);
+      ctx.moduleStatus.persistence = { ok: false, error: String(err && err.stack || err) };
+      debug.errors.push(`persistence: ${err && err.message}`);
+    }
+  } else if (config.demo) {
     setLoading(0.92, 'Building city');
     try {
       const { buildDemoCity } = await import('./demo/DemoCity.js');
@@ -141,7 +186,7 @@ async function boot() {
 
   // An empty world has no city to look at. Map origin is wherever the heightmap put it — often a
   // slope or open water — so search for the flattest dry patch and open the camera over that.
-  if (!config.demo && !config.showcase) {
+  if (!config.demo && !ctx.pendingLoad && !config.showcase) {
     const spot = findBuildableStart(world);
     if (spot) {
       debug.presets.newcity = { target: { x: spot.x, z: spot.z }, distance: 380, yaw: 0.6, pitch: 0.62 };

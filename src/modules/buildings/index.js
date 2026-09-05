@@ -2,11 +2,11 @@
  * buildings module — procedural zoned buildings + growth.
  *
  *   world.buildings = { version, list, api }
- *   api.spawn(lot, { level, seed, state, progress })   → building record (emits building:added)
+ *   api.spawn(lot, { level, seed, state, progress, age, builtAt })   → building record (emits building:added)
  *   api.remove(id)                                      (emits building:removed)
  *   api.fastForward(gameSeconds)                        grow instantly according to world.economy.demand
  *   + extras: get, at(x,z), levelUp, setLevel, setLots (fallback lots when no zoning module), refresh,
- *     setInfoView, stats, internals
+ *     setInfoView, stats, internals, serialize/deserialize (FUNC-3, see ARCHITECTURE.md §5c)
  *
  * Records: { id, lotId, type, level, x, y, z, yaw, w, d, height, floors, residents, jobs, state, progress,
  *            seed, age, stacks:[{x,y,z,r}], vents:[{x,y,z}] }   (stacks / vents in world coordinates — effects)
@@ -284,7 +284,9 @@ function spawn(lot, opts = {}) {
   const progress = state === 'built' ? 1 : Math.max(0, Math.min(0.999, opts.progress || 0));
   const b = {
     id, lotId: lot.id, type, level, x: lot.x, y: site.y, z: lot.z, yaw: lot.yaw || 0, w: lot.w, d: lot.d,
-    height: 0, floors: 0, residents: 0, jobs: 0, state, progress, seed, age: 0, builtAt: null,
+    height: 0, floors: 0, residents: 0, jobs: 0, state, progress, seed,
+    age: Number.isFinite(opts.age) ? Math.max(0, opts.age) : 0,
+    builtAt: Number.isFinite(opts.builtAt) ? opts.builtAt : null,
     roadSegmentId: lot.roadSegmentId != null ? lot.roadSegmentId : null, stacks: [], vents: [],
   };
   const e = { b, lot, recipe: null, refs: [], detail: null, detailStep: -1, plinth: site.plinth, duration: buildSeconds(type, level) };
@@ -459,6 +461,49 @@ function fastForward(gameSeconds) {
   // Warm up the programs for every pool that a whole city just created, so the first frames the
   // player (or a screenshot) sees are not one long shader-compile stall.
   try { ctxRef.renderer.compile(ctxRef.scene, ctxRef.camera); } catch (err) { /* non-fatal */ }
+}
+
+// ------------------------------------------------------------------------------------------------
+// persistence (FUNC-3)
+
+/**
+ * Buildings are addressed by world position, not `id`/`lotId` — ids are reassigned on every spawn
+ * and lot ids are re-minted on every zoning rebuild (see zoning/index.js). Position is stable as
+ * long as roads + zone paint were restored first (same deterministic road/zoning generation), and
+ * `type/level/seed` is all `applyRecipe` needs to regenerate the identical mass/detail — only the
+ * lifecycle fields (state/progress/age/builtAt) are state that recipe generation cannot recover.
+ */
+function serializeBuildings() {
+  return ctxRef.world.buildings.list.map((b) => ({
+    x: +b.x.toFixed(2), z: +b.z.toFixed(2), type: b.type, level: b.level, seed: b.seed,
+    state: b.state, progress: +b.progress.toFixed(4),
+    age: +b.age.toFixed(1), builtAt: b.builtAt,
+  }));
+}
+
+function deserializeBuildings(list) {
+  if (!Array.isArray(list) || !list.length) return;
+  const zonesApi = ctxRef.world.zones && ctxRef.world.zones.api;
+  for (const rec of list) {
+    if (!rec || !Number.isFinite(rec.x) || !Number.isFinite(rec.z)) continue;
+    let lot = null;
+    if (zonesApi && typeof zonesApi.lotAt === 'function') lot = zonesApi.lotAt(rec.x, rec.z);
+    if (!lot && fallbackLots) {
+      lot = fallbackLots.find((l) => l && !l.buildingId && Math.hypot(l.x - rec.x, l.z - rec.z) < 4);
+    }
+    if (!lot || lot.buildingId != null) continue; // lot vanished, changed shape, or already taken
+    const wantConstruction = rec.state === 'construction';
+    const b = spawn(lot, {
+      level: rec.level, seed: rec.seed,
+      state: wantConstruction ? 'construction' : 'built',
+      progress: wantConstruction ? rec.progress : 1,
+      age: rec.age, builtAt: rec.builtAt,
+    });
+    // spawn() only knows 'construction' | 'built' — 'abandoned' is patched on afterwards, the same
+    // way economy.js's decay rule sets it directly on the record.
+    if (b && rec.state === 'abandoned') b.state = 'abandoned';
+  }
+  detailDirty = true;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -654,6 +699,9 @@ export async function init(ctx) {
       return { buildings: entries.size, byType, ...byState, residents, jobs, pools, instances, ...stats, version: world.buildings.version };
     },
     internals: () => ({ entries, renderer, mats, grid, fallbackLots }),
+    /** Persistence (FUNC-3): see serializeBuildings/deserializeBuildings above. */
+    serialize: serializeBuildings,
+    deserialize: deserializeBuildings,
   };
   world.buildings.api = api;
 

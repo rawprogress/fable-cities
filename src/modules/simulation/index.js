@@ -15,7 +15,7 @@
  * coverage info-view live in visuals.js and load lazily on first use.
  */
 import { hashString } from '../../shared/random.js';
-import { GameClock, SPEED_MULTIPLIER } from './clock.js';
+import { GameClock, SPEED_MULTIPLIER, weekdayOf } from './clock.js';
 import { ServicesModel, SERVICE_TYPES, SERVICE_IDS } from './services.js';
 import { Economy } from './economy.js';
 import { Milestones, MILESTONES } from './milestones.js';
@@ -89,6 +89,43 @@ export const api = {
   notify(kind, title, text) { ctx.events.emit('notification', { kind, title, text }); },
   /** Internals for the showcase / debugging. */
   internals() { return { clock, services, economy, milestones, visuals, hud }; },
+
+  /**
+   * Persistence (FUNC-3): time + economy (see economy.js) + placed service buildings. Service
+   * buildings are replayed through `services.place()` with `free`/`ignoreRoads`/`ignoreBuildings`
+   * so restoring them never re-charges money or fails on a footprint that is only "occupied" by the
+   * very buildings/roads this same load pass is putting back.
+   */
+  serialize() {
+    const w = ctx.world;
+    return {
+      time: {
+        hour: w.time.hour, day: w.time.day, month: w.time.month, year: w.time.year,
+        totalDays: w.time.totalDays, speed: w.time.speed, paused: w.time.paused,
+      },
+      economy: economy.serialize(),
+      services: services.list.map((s) => ({ type: s.type, x: s.x, z: s.z, yaw: s.yaw, name: s.name })),
+    };
+  },
+  /** Replay a snapshot from serialize(). Call after roads/zones/buildings have been restored. */
+  deserialize(data) {
+    if (!data) return;
+    const w = ctx.world;
+    if (Array.isArray(data.services)) {
+      for (const s of data.services) {
+        if (!s || !s.type) continue;
+        services.place(s.type, s.x, s.z, { yaw: s.yaw, name: s.name, free: true, ignoreRoads: true, ignoreBuildings: true, silent: true });
+      }
+    }
+    economy.deserialize(data.economy);
+    if (data.time) {
+      Object.assign(w.time, data.time);
+      w.time.weekday = weekdayOf(w.time.year, w.time.month, w.time.day);
+      ctx.events.emit('time:set', w.time.hour);
+    }
+    economy.recomputeRates();
+    ctx.events.emit('economy:changed', w.economy);
+  },
 };
 
 function simMinute(quiet) {

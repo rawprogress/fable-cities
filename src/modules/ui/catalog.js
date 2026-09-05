@@ -140,6 +140,7 @@ export const SHORTCUTS = [
   { group: 'Interface', keys: [['O']], desc: 'Settings' },
   { group: 'Interface', keys: [['N']], desc: 'Notifications' },
   { group: 'Interface', keys: [['?'], ['F1']], desc: 'This shortcut list' },
+  { group: 'Interface', keys: [['Ctrl', 'S'], ['Cmd', 'S']], chord: true, desc: 'Save your city' },
 ];
 
 export const WEATHERS = ['clear', 'cloudy', 'rain', 'fog', 'snow'];

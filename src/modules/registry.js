@@ -20,6 +20,10 @@ export const MODULES = [
   { name: 'traffic', order: 70, load: () => import('./traffic/index.js') },
   { name: 'effects', order: 80, load: () => import('./effects/index.js') },
   { name: 'simulation', order: 90, load: () => import('./simulation/index.js') },
+  // Imported directly by main.js BEFORE and AFTER this list runs (see persistence/index.js header),
+  // the same way menu.js is. Listed here only so its keyboard-save hook wires up and it appears in
+  // moduleStatus.
+  { name: 'persistence', order: 95, load: () => import('./persistence/index.js') },
   { name: 'tools', order: 100, load: () => import('./tools/index.js') },
   { name: 'ui', order: 110, load: () => import('./ui/index.js') },
   { name: 'audio', order: 120, load: () => import('./audio/index.js') },
