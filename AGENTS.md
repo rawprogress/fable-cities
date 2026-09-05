@@ -19,7 +19,8 @@ workspace's §Wiring — don't fork the two.
 | Rendering | Three.js r185 |
 | Language | Plain JavaScript — **no TypeScript** (see `ARCHITECTURE.md` header) |
 | Smoke test | `tools/check.mjs` — Puppeteer-driven, loads the game in real Chrome, asserts no console errors |
-| Lint / unit tests | None yet — backlogged as `INFRA-4` / `TEST-1` |
+| Lint | ESLint 9, flat config (`eslint.config.js`) — see `npm run lint` below |
+| Unit tests | None yet — backlogged as `TEST-1` |
 | CI | None yet — backlogged as `INFRA-5` |
 
 ## Commands
@@ -31,25 +32,27 @@ workspace's §Wiring — don't fork the two.
 | `npm run preview` | Serve the production build, port `5174` |
 | `npm run shot` | `tools/shot.mjs` — Puppeteer screenshot capture |
 | `npm run check` | `tools/check.mjs` — smoke test: boots the game, exits 1 on module failure or console errors |
+| `npm run lint` | `eslint src tools` — flat config in `eslint.config.js`; rules inlined from the workspace's shared `eslint.config.base.mjs` (see that file's comment for why) |
 
-`npm run lint` / `npm run test:unit` / `npm run test:e2e` don't exist yet —
-see `INFRA-4`, `TEST-1`, `TEST-2` in `BACKLOG.md`. Add them to this table the
-moment they ship; don't let this file drift behind the tooling.
+`npm run test:unit` / `npm run test:e2e` don't exist yet — see `TEST-1`,
+`TEST-2` in `BACKLOG.md`. Add them to this table the moment they ship; don't
+let this file drift behind the tooling.
 
 ## Pre-flight (mandatory before shipping = commit + push)
 
 Today's real gate, until the backlog items above land:
 
-1. `npm run build` — must succeed.
-2. `npm run check` (against a running `npm run dev`, or the URL/frame flags
+1. `npm run lint` — must run without a config error (warnings are fine and
+   expected; not yet wired as a hard gate — see `BACKLOG.md`).
+2. `npm run build` — must succeed.
+3. `npm run check` (against a running `npm run dev`, or the URL/frame flags
    it already accepts) — must exit 0, no console errors.
-3. Update `BACKLOG.md` and `PROJECT_TRACKER.md` for anything the change
+4. Update `BACKLOG.md` and `PROJECT_TRACKER.md` for anything the change
    affects.
-4. The user's "Execute X" is sign-off — don't ask again unless the result
+5. The user's "Execute X" is sign-off — don't ask again unless the result
    diverges materially from what was asked (per `AGENT_PROTOCOL.md`).
 
-Once `INFRA-4` (lint) and `TEST-1` (unit tests) ship, add `npm run lint` and
-`npm run test:unit` as steps here, before the build step.
+Once `TEST-1` (unit tests) ships, add `npm run test:unit` as a step here too.
 
 ## Post-flight
 

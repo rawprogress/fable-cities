@@ -8,7 +8,8 @@
     "build": "vite build",
     "preview": "vite preview --port 5174",
     "shot": "node tools/shot.mjs",
-    "check": "node tools/check.mjs"
+    "check": "node tools/check.mjs",
+    "lint": "eslint src tools"
   },
   "dependencies": {
     "puppeteer-core": "^25.9.0",
@@ -23,5 +24,8 @@
   "homepage": "https://fablecities.rawscollections.com",
   "engines": {
     "node": ">=20.19"
+  },
+  "devDependencies": {
+    "eslint": "^9.39.5"
   }
 }

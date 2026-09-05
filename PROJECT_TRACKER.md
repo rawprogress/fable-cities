@@ -17,8 +17,9 @@ across all six zone types (`res-low`, `res-high`, `com-low`, `com-high`,
 ## Stack
 
 Vite 8 + Three.js r185 + vanilla JS, Node >=20.19. A Puppeteer-driven smoke
-test (`tools/check.mjs`) is the only automated check today — no linter, no
-unit tests, no CI yet (backlogged: `INFRA-4`, `TEST-1`, `TEST-2`, `INFRA-5`).
+test (`tools/check.mjs`) plus ESLint 9 (flat config, `npm run lint`,
+`INFRA-4` shipped) are the automated checks today — no unit tests, no CI yet
+(backlogged: `TEST-1`, `TEST-2`, `INFRA-5`).
 
 ## Test counts
 
@@ -27,8 +28,9 @@ None yet. `TEST-1` (unit tests, Vitest) and `TEST-2` (formalize
 
 ## Pre-ship checklist
 
-See `AGENTS.md` §Pre-flight — today's real gate is `npm run build` +
-`npm run check`, both green, plus a `BACKLOG.md`/tracker update.
+See `AGENTS.md` §Pre-flight — today's real gate is `npm run lint` (config
+must not error; warnings are fine, not yet a hard gate) + `npm run build` +
+`npm run check`, all green, plus a `BACKLOG.md`/tracker update.
 
 ## Open backlog (summary)
 
@@ -44,9 +46,10 @@ been a while.
 - 🎨 UI/UX: `UX-1` (German landmarks), `UX-2` (German vehicle mix), `UX-3`
   (modal focus trap)
 - 🧪 Testing: `TEST-1` (unit tests), `TEST-2` (formalize e2e smoke test)
-- ⚙️ Infrastructure: `INFRA-1` (rename/fork), `INFRA-4`–`INFRA-9` — the
+- ⚙️ Infrastructure: `INFRA-1` (rename/fork), `INFRA-5`–`INFRA-9` — the
   parity-with-Compass PM/quality initiative plus the stale-homepage-link
-  finding. `INFRA-2`/`INFRA-3` (this file and `AGENTS.md`) already shipped.
+  finding. `INFRA-2`/`INFRA-3`/`INFRA-4` (tracker, `AGENTS.md`, ESLint)
+  already shipped.
 - 🐞 Bugs: none open — `BUG-1` through `BUG-7` all shipped 2026-09-04.
 - 🔒 Security: `SEC-2` (`html:` escape-hatch footgun) open; `SEC-1`
   (unclamped `?map=`) shipped 2026-09-04.
@@ -63,6 +66,31 @@ been a while.
   remote situation.
 
 ## Recent context
+
+### 2026-09-04 (ESLint shipped — INFRA-4)
+Added ESLint 9 (flat config, `eslint.config.js`) and `npm run lint`
+(`eslint src tools`). Deviated from the backlog item's literal wording:
+inlined `baseIgnores`/`jsRules` from the workspace's shared
+`eslint.config.base.mjs` verbatim (with an explanatory comment) instead of a
+live relative import, matching how `aetherlink` and `compass` actually do
+it — a live cross-repo import breaks on a standalone checkout, and would
+have resolved to the wrong path from inside this worktree's own nested
+`.claude/worktrees/**` location anyway. `src/**/*.js` gets the shared rules
+as-is; `tools/**/*.mjs` gets its own block without the `no-console`
+restriction since those are CLI scripts. First run: 121 warnings, 0 errors,
+across ~40 files (mostly pre-existing `catch (_) {}` and unused destructured
+args) — left for a future pass, not a blocking gate yet.
+
+Hit the same `EnterWorktree` stale-base-ref pitfall documented below/in
+`AGENTS.md` firsthand this session: the assigned worktree had silently
+branched from the fork's very first commit (the merge-base with `main`),
+missing all 44 commits since — including `AGENTS.md`, `BACKLOG.md`, and the
+entire German-cityStyle work. Fixed by stashing the in-progress
+`package.json`/`eslint.config.js` changes, `git reset --hard main`, and
+popping the stash back (one `package-lock.json` merge conflict, resolved by
+regenerating it with `npm install` rather than hand-merging). Worth a
+structural fix (`worktree.baseRef: head`, or always branching explicitly
+per `AGENTS.md`) so the next session doesn't hit it a third time.
 
 ### 2026-09-04 (BUG-1 through BUG-7 + SEC-1 shipped — 8 parallel background agents)
 Executed the full QA-review bug/security punch list in one pass: 8 fixes
