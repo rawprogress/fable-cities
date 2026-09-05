@@ -62,14 +62,10 @@ must not error; warnings are fine, not yet a hard gate) + `npm run test:unit`
 
 ## Open backlog (summary)
 
-7 open items, 2 in progress (`FUNC-2`, `INFRA-1`). Full detail and IDs in
-`BACKLOG.md` — this summary was last refreshed 2026-09-05 after merging the
-`CitySphere` snapshot documentation and restoring `INFRA-10` (its naming
-research was sitting uncommitted in the shared checkout for a long stretch
-while multiple sessions worked concurrently; captured to a backup file,
-merged past it on Erik's explicit instruction, then manually reapplied
-verbatim — see the merge entry below for the full account). Re-check the
-actual counts before trusting this paragraph if it's been a while.
+8 open items, 2 in progress (`FUNC-2`, `INFRA-1`). Full detail and IDs in
+`BACKLOG.md` — this summary was last refreshed 2026-09-05 after adding
+`BUG-8` (see the entry below). Re-check the actual counts before trusting
+this paragraph if it's been a while.
 
 - 🎯 Functionality: `FUNC-2` (historic-era toggle — mechanism, all three
   styles' res-low/res-high, chinese-historic com-low/com-high, and a
@@ -88,7 +84,9 @@ actual counts before trusting this paragraph if it's been a while.
   parity-with-Compass PM/quality initiative plus the stale-homepage-link
   finding. `INFRA-2`/`INFRA-3`/`INFRA-4` (tracker, `AGENTS.md`, ESLint)
   already shipped.
-- 🐞 Bugs: none open — `BUG-1` through `BUG-7` all shipped 2026-09-04.
+- 🐞 Bugs: `BUG-8` (reported `?style=american&era=historic` hang — investigated
+  2026-09-05, not reproduced, left open pending recurrence). `BUG-1` through
+  `BUG-7` all shipped 2026-09-04.
 - 🔒 Security: none open — `SEC-1` (unclamped `?map=`) shipped 2026-09-04,
   `SEC-2` (`html:` escape-hatch footgun) shipped 2026-09-05.
 
@@ -114,6 +112,59 @@ actual counts before trusting this paragraph if it's been a while.
   for pushing) — always name the remote explicitly.
 
 ## Recent context
+
+### 2026-09-05 (Investigated a reported `?style=american&era=historic` hang — not reproduced, `BUG-8`)
+Handed a detailed repro writeup from a concurrent session: this exact target
+allegedly never reached `window.__game.ready`, with `zones.lots.length`/
+`buildings.list.length` stuck at 0 for 5+ minutes and the Chrome tab pinned
+near 97% CPU, `npm run test:e2e` timing out twice at its fixed 150000ms
+`waitForFunction` limit. Suspected an infinite loop introduced by `a3d5dc5`
+(the german-historic/american-historic FUNC-2 session).
+
+**Could not reproduce it, by any method tried:**
+- Full manual read of every loop in every file that commit touched
+  (`generators.js`'s two new recipes, `Infrastructure.js`, `DistrictGround.js`,
+  `cars.js`, `traffic/Renderer.js`, `traffic/VehicleModels.js`,
+  `ui/toolbar.js`) — every loop bound is a fixed range/array, none keyed on
+  `cityStyle`/`cityEra`, and the two new building recipes have no `while`
+  loop at all. `zoning/index.js`/`roads/index.js` (where lot-painting
+  actually happens) have zero `cityStyle`/`cityEra` references.
+- Live reproduction against `npm run dev` (bare target and `&seed=1337`,
+  several runs): `ready` in ~6.6-6.8s every time.
+- `npm run test:e2e` three times back to back: exit 0 every time, all 6
+  targets including this one.
+- 4 concurrent `tools/check.mjs` runs against this exact URL (real
+  contention, not synthetic): all 4 passed.
+- 20x CDP CPU throttling: this target AND the plain modern `american`
+  target both slow proportionally then have their **browser process
+  disconnect around 180-181s** — that's puppeteer-core's own default
+  180000ms protocol timeout, not app code, and it hits the passing modern
+  target too. Not evidence of an american-historic-specific defect.
+
+**One real, separate finding, left unfixed:** this target's population
+never reaches the demo's `15300` floor (2171 every run, vs 18k-47k for
+every other target — the already-documented `FUNC-2` "economy runs heavily
+negative" gap). That means it unconditionally pays for `DemoCity.js`'s two
+extra populate-step catch-up rounds (~lines 571-577) that every passing
+target skips by clearing the floor early — this target reproducibly does
+strictly more simulation work per build than any other target. Combined
+with a heavily loaded host (this workspace routinely runs several
+concurrent sessions — `AGENT_PROTOCOL.md` §6), that's the most plausible
+explanation for a one-off timeout: least timeout headroom of the six, not
+an infinite loop.
+
+**What shipped this session:** a `?debug=1`-gated live phase-timing log in
+`DemoCity.js`'s `mark()` (was ad hoc `console.info`, gated properly before
+committing) — the tool a real recurrence would need to show which phase (if
+any) actually stalls. Full gate re-run clean afterward
+(`lint`/`test:unit`/`build`/`test:e2e`, all 6 targets). Logged as `BUG-8` in
+`BACKLOG.md`, left `[ ]` open rather than closed, since the original report
+was never actually disproven — only not reproduced.
+
+**Left for next session:** if this recurs, check host load first before
+assuming a new regression; consider whether `tools/check.mjs`'s uniform
+150000ms timeout should be per-target given this style/era pair is already
+the slowest of the six at baseline.
 
 ### 2026-09-05 (Resumed and merged past the long-blocked INFRA-1/INFRA-10 conflict)
 Picked this back up per the "PAUSED — mid-merge" entries below. The other
