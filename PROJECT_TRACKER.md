@@ -23,14 +23,18 @@ back to American for both styles.
 A second, independent `cityEra` mechanism (`modern` default, or `historic`;
 `FUNC-2`, `ARCHITECTURE.md` §5b) is now also live, crossed with `cityStyle`
 via a flat `'<cityStyle>-historic'` dispatch key for buildings/traffic. Only
-`chinese`+`historic` has dedicated building/vehicle content so far (a ~1900s
-treaty-port colonial proof slice: `res-low`/`res-high` building recipes plus
-a rickshaw/early-automobile vehicle mix). Roads dispatch on `cityEra` alone
-(not `'<style>-historic'` — a cobblestone street is correct under any style)
-and are done for every style: `historic` roads render as cobblestone with no
-painted lane markings. Still open: the other five `(style, era)` building/
-traffic pairs, `com-low`/`com-high` for `chinese`+`historic`, and any zoning/
-services historic pass — see `BACKLOG.md` `FUNC-2`.
+`chinese`+`historic` has dedicated building/vehicle content so far, but it's
+now complete for every zone type the modern `chinese` style itself covers: a
+~1900s treaty-port colonial look — `res-low`/`res-high` (shikumen row house /
+veranda apartment block) plus `com-low`/`com-high` (arcaded shopfront row /
+larger corniced commercial block) — and a rickshaw/early-automobile vehicle
+mix. `office`/`ind` remain un-added for `chinese`+`historic` (same as modern
+`chinese`, which also has no dedicated recipe for those two — both fall back
+to American). Roads dispatch on `cityEra` alone (not `'<style>-historic'` —
+a cobblestone street is correct under any style) and are done for every
+style: `historic` roads render as cobblestone with no painted lane markings.
+Still open: the other five `(style, era)` building/traffic pairs, and any
+zoning/services historic pass — see `BACKLOG.md` `FUNC-2`.
 
 ## Stack
 
@@ -64,9 +68,10 @@ while this one ran, per `git worktree list` — none touched, none collided).
 Re-check the actual counts before trusting this paragraph if it's been a
 while, especially right now.
 
-- 🎯 Functionality: `FUNC-2` (historic-era toggle — mechanism + one
-  (style, era) pair + roads' cobblestone/no-markings surface shipped, 5
-  pairs + zoning/services remain, in progress), `FUNC-4` (no bankruptcy
+- 🎯 Functionality: `FUNC-2` (historic-era toggle — mechanism +
+  chinese-historic pair (now including `com-low`/`com-high`) + roads'
+  cobblestone/no-markings surface shipped, 5 (style, era) pairs +
+  zoning/services remain, in progress), `FUNC-4` (no bankruptcy
   consequence). `FUNC-1` (Chinese style) and `FUNC-3` (save/load) shipped
   2026-09-05.
 - 🎨 UI/UX: none open — `UX-1` (German landmarks), `UX-2` (German vehicle
@@ -184,6 +189,71 @@ default port 5180, stopped immediately after.
 Updated `AGENTS.md`'s stack/commands/pre-flight tables to include
 `test:unit` as a real, running step (not a "once it ships" forward note
 anymore), plus a scope note on what belongs in this tier vs. `TEST-2`'s.
+
+### 2026-09-05 (FUNC-2: com-low/com-high for chinese-historic)
+Assigned one specific slice of `FUNC-2`: add `com-low`/`com-high` to
+`GENERATORS['chinese-historic']` (`src/modules/buildings/generators.js`),
+which previously only covered `res-low`/`res-high` (the earlier session's
+proof slice). Ran concurrently with another agent working a different
+`FUNC-2` slice (non-motorized traffic + german/american historic) in its own
+worktree — no file overlap, confirmed no collision.
+
+Added `shopChineseHistoric()` (`com-low`: an arcaded ground-floor stone
+colonnade — a covered shopfront walkway, the treaty-port-era equivalent of
+the modern recipe's plate-glass shopfront — fronting brick-and-shutter upper
+floors, 2-3 floors, shallow hip tile roof) and `mixedChineseHistoric()`
+(`com-high`: the same arcade-and-cornice language spanning the full lot
+width, 4-6 uniformly-corniced brick floors, deliberately never the modern
+`mixedChinese` recipe's podium-and-point-tower massing — "NOT a tower" per
+the task brief). Both reuse the already-established
+`CHINA_COLONIAL_BRICK_TINTS`/`CHINA_COLONIAL_TRIM`/`CHINA_COLONIAL_ROOF_TINTS`
+palette from `houseChineseHistoric`/`apartmentChineseHistoric` rather than
+inventing a parallel one; added one new `CHINA_COLONIAL_SIGN_TINTS` (muted
+ochre/oxblood/dark-green/cream/near-black painted-board colours) for
+signage, explicitly avoiding the modern recipes' backlit `sign`-panel
+texture (kept to plain painted boxes instead) so the shopfront reads as
+hand-painted timber, not a modern ad panel.
+
+Updated `GENERATORS['chinese-historic']` to `{ 'res-low', 'res-high',
+'com-low', 'com-high' }` and rewrote the stale header comment above it (it
+still said "com-low/com-high … not attempted here").
+
+**Merge required before finishing:** `main` had moved twice since this
+worktree's branch point — first the mechanism+proof-slice merge, then
+`TEST-1` (Vitest + `tests/unit/generators.test.js`) landed while this session
+was working. Merged both via `git merge main --no-edit` (clean fast-forwards
+each time, re-checked with `git log --oneline -3` on both branches
+immediately before the final commit, per this repo's worktree protocol).
+`TEST-1`'s `generators.test.js` had a test asserting "chinese-historic
+com-low/com-high (no dedicated historic recipe yet) fall back to modern
+chinese" — now false since this session gave them dedicated recipes. Fixed
+it: folded that case into the "use dedicated historic recipes" test above it,
+and replaced it with a test for the one pair that's now actually correct —
+`chinese-historic` `office`/`ind` fall all the way back to American (since
+plain `chinese` has no `office`/`ind` recipe either, so there's no
+"modern chinese" rung to land on).
+
+**Verification:** `npm run lint` (0 errors, same 126 pre-existing warnings,
+none new — confirmed by diffing against a `git stash` baseline run), `npm run
+build` clean, `npm run test:unit` 82/82 green after the test-file fix, `npm
+run check` against `?style=chinese&era=historic` on a locally-started dev
+server (own port 5195, since another agent's server already held the default
+5180 — never touched it). Visual verification via
+`?showcase=buildings&seed=7&style=chinese&era=historic` (the buildings
+module's own showcase harness — builds a full zoned town with real
+`com-low`/`com-high` districts and grows it via `buildings.api.fastForward`,
+far more representative than a hand-painted single lot): probed
+`world.buildings.list` for actual built `com-low`/`com-high` buildings, then
+shot close-ups at their exact coordinates. Both read as intended — arcade
+colonnade, hip tile roof, cornice banding, muted signage board, brick
+masonry, no AC units, no glass curtain, no point-tower massing — confirmed
+visually, not just by code inspection.
+
+Updated `BACKLOG.md`'s `FUNC-2` entry (moved `com-low`/`com-high` from
+"remaining scope" into a new "shipped" paragraph; left the item `[~]` since
+the other five `(style, era)` pairs and the roads/zoning/services passes are
+still open) and this tracker. Did not merge to `main` or push — per the task
+brief, that's left for the coordinating session.
 
 **Left for next session:** `TEST-2` (formalize `tools/check.mjs` as
 `npm run test:e2e`) is now the only item blocking `INFRA-6` (pre-push hook).
