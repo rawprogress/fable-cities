@@ -92,19 +92,23 @@ describe('hash2', () => {
     expect(hash2(10, 20)).toBe(hash2(10, 20));
   });
 
-  it('is commutative — hash2(a, b) === hash2(b, a) for every pair (verified, not assumed)', () => {
-    // Both arguments are XORed together before the only asymmetric step (imul against a fixed
-    // constant), so the result only ever depends on (a ^ b) — order never matters. Confirmed here
-    // as documented, discovered behavior: every current call site (random.js's own fork(), and
-    // every hash2() call across src/) always passes its two arguments in a fixed order and never
-    // swaps them at a second call site, so this isn't a live bug — but it IS a footgun for any
-    // future caller that assumes hash2(a, b) differs from hash2(b, a) (e.g. to seed two things
-    // from the same pair of values in "reversed" order and expect different results).
+  it('is order-sensitive — hash2(a, b) differs from hash2(b, a) for most pairs', () => {
+    // `a` gets an extra imul pass before `b` is folded in, so the two arguments play different
+    // roles and swapping them changes the result. This used to not hold: both inputs were XORed
+    // together before the only asymmetric step, so the result depended only on (a ^ b) and order
+    // never mattered — a footgun for a caller that assumes swapping the arguments seeds two
+    // different streams (nothing in src/ did this: every call site always passes a fixed order).
+    // Symmetric collisions (a === b, or accidental ties elsewhere) are fine; check the ratio.
+    let same = 0;
+    let total = 0;
     for (let a = 0; a < 20; a++) {
       for (let b = 0; b < 20; b++) {
-        expect(hash2(a, b)).toBe(hash2(b, a));
+        if (a === b) continue;
+        total++;
+        if (hash2(a, b) === hash2(b, a)) same++;
       }
     }
+    expect(same / total).toBeLessThan(0.05);
   });
 
   it('always returns a non-negative 32-bit integer', () => {
