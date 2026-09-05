@@ -47,7 +47,7 @@ export function createToolbar(hud) {
       // CS2-style asset preview: an illustrated 88×50 diorama with the price pinned to its corner; glyph tile as fallback.
       const tid = item.thumbId || item.id; // info views keep their map previews under a 'view:' key
       const pic = hasThumb(tid)
-        ? h('div.fc-item-thumb', { html: thumb(tid) }, h('i.fc-item-sheen'), costEl, chip ? h('i.fc-item-chipbar') : null)
+        ? h('div.fc-item-thumb', { trustedHtml: thumb(tid) }, h('i.fc-item-sheen'), costEl, chip ? h('i.fc-item-chipbar') : null)
         : h('div', { class: 'fc-item-icon' + (chip ? ' has-chip' : '') }, svg(icon(item.icon)), costEl, chip ? h('i.fc-item-chipbar') : null);
       const b = h('button', { class: 'fc-item', style: chip ? { '--chip': chip } : null, 'aria-label': item.label, onClick: () => pickItem(cat, item, { fromClick: true }) },
         pic, h('div.fc-item-label', shortLabel(item.label)));

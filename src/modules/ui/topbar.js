@@ -53,7 +53,7 @@ export function createTopBar(hud) {
     return { icon: 'trophy', color: '#ffd66b', title: milestoneName(eco), desc: ms.next ? 'Milestones unlock services and pay a cash reward.' : 'Highest milestone reached.', rows, progress: ms.next ? ms.progress || 0 : 1 };
   });
   const left = h('div.fc-panel.fc-top-left',
-    h('div.fc-brand', h('div.fc-crest', { html: ICONS.crest }), h('div.fc-brand-text', cityName, brandSub)),
+    h('div.fc-brand', h('div.fc-crest', { trustedHtml: ICONS.crest }), h('div.fc-brand-text', cityName, brandSub)),
   );
   tooltip.attach(cityName, { icon: 'pin', title: 'City name', desc: 'Click to rename your city. Enter confirms, Esc cancels.' });
 
