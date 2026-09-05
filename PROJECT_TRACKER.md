@@ -65,6 +65,58 @@ been a while.
 
 ## Recent context
 
+### 2026-09-05 (UX-1 rathaus() redone — first pass rejected on review)
+Coordinator reviewed the two close-up screenshots from the first `UX-1`
+pass below: `germanChurch()` approved as-is ("genuinely good... reads as a
+distinct, convincing landmark"); `rathaus()` rejected — "reads as a plain
+tan/brown box tower with an oversized dark conical spire stuck on one
+corner... doesn't stand out from the surrounding office/residential towers
+at all." Four concrete problems named: the stepped gable didn't read at
+all, no visible clock, the spire looked disconnected ("witch's hat"), and
+no aerial-scale distinctiveness from an ordinary tower.
+
+Rebuilt `rathaus()` from scratch with a different composition rather than
+tweaking parameters: the hall is now deliberately LOW and WIDE (`60×26`,
+`hWall=11` — three storeys, not a tower) so a slender tower behind it reads
+as a distinct accent instead of fusing into one mass; the crow-stepped
+gable is now full-width (up to 92% of the hall's depth) and stands proud at
+the very front (in front of, not beside, the tower), reaching ~11 m above
+the roof ridge so it's the dominant close-up silhouette; the clock tower is
+narrower (8.5 m) and set back 8 m from the gable so it never occludes it;
+a parapet cornice band now separates the tower shaft from the spire instead
+of the cone sitting directly on the wall; the spire itself is sized to
+~1.15× the tower width instead of ~1.6×.
+
+**Two real, separate clock bugs found and fixed** while getting the clock
+to actually render (visual inspection via cropped screenshots at 2-4×
+zoom caught what `check.mjs`'s console-error assertion structurally can't):
+(1) the clock used `lamp_glow`, whose base material colour is near-black —
+only its emissive channel lights up, at night — so a "pale" vertex tint on
+it was invisible by day regardless of value; switched to `markings`
+(white-based, vertex tint IS the daytime colour). (2) the clock's Y
+placement was `ridgeTop + 3.5` with no `y +` prefix, while every sibling
+element in the function correctly writes `y + ridgeTop + ...` — `y` is the
+landmark's terrain height (~8.4 here), so the clock was rendering ~8 m too
+low, fully buried inside the roof volume and invisible from any angle no
+matter how the material or disc orientation was fixed. Caught by comparing
+a zoomed crop against the known Y ranges of the tower's other bands, not by
+any error/log — nothing threw, it just silently rendered in the wrong
+place. Also added a same-position mirrored-normal disc pair per clock face
+(cheap insurance against a suspected but unconfirmed sign error in the
+rotateX/rotateZ pre-rotation used to orient a flat disc towards each of the
+tower's four sides) rather than trusting a single derived orientation.
+
+Verified same as the original pass: `npm run build` clean; `tools/check.mjs`
+exit 0, no console errors, for both `?style=german` and the default URL —
+unchanged, since none of this bears on module wiring. New screenshots:
+`shots/ux1-rathaus-closeup-v2.png` (old one kept at
+`shots/ux1-rathaus-closeup.png` for comparison) and
+`shots/ux1-aerial-german-v2.png`. Confirmed by re-reading the crops myself
+before reporting back: the stepped gable and clock are now both clearly
+legible up close, and at aerial distance the long dark-roofed low hall with
+a small spike reads as visibly different massing from the surrounding
+towers, not just a texture change.
+
 ### 2026-09-05 (UX-1 shipped — German landmark buildings)
 Added `cityStyle`-aware historic landmarks for German cities, per `UX-1`.
 `src/demo/Landmarks.js` gained two new generator functions and a branch in

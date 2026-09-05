@@ -285,55 +285,95 @@ function townHall(b, gfx, rng, x, y, z, yaw) {
 }
 
 /**
- * Rathaus (German town hall): rendered civic block with a crow-stepped gable facade and a central
- * square clock tower under a steep pyramidal spire — cityStyle='german' replacement for townHall().
+ * Rathaus (German town hall) — v2, redesigned after a review pass found the v1 silhouette read as a
+ * plain office-style tower with a cone stuck on a corner. This version deliberately makes the hall a
+ * LOW, WIDE civic block (not a tower) with a tall, wide, camera-facing crow-stepped gable standing
+ * proud at the front (in front of, not beside, everything else so it can never be occluded), and a
+ * distinctly slender, secondary clock tower set back behind it — the tower is the tallest element but
+ * the narrowest, so the gable reads as the dominant mass up close and the tower spike still breaks the
+ * skyline at range. cityStyle='german' replacement for townHall().
  */
 function rathaus(b, gfx, rng, x, y, z, yaw) {
   const skin = gfx.facade('stone', 733);
   const wallTint = rng.pick(GERMAN_RENDER_TINTS);
   const roofTint = rng.pick(GERMAN_ROOF_TINTS);
-  const W2 = 52, D2 = 26, hWall = 15.5;
+  // A long, low hall — 3 storeys, not a tower — so the tower behind it reads as a distinct accent.
+  const W = 60, D = 26, hWall = 11;
   // local (lx, lz) -> world offset, matching the yaw convention used by cathedral()/townHall() above.
   const off = (lx, lz) => [x + lx * Math.cos(yaw) + lz * Math.sin(yaw), z - lx * Math.sin(yaw) + lz * Math.cos(yaw)];
 
-  b.push('concrete', at(box(W2 + 12, 1.6, D2 + 12, 3, STONE), x, y + 0.8, z, yaw));
-  b.push(skin, at(box(W2, hWall, D2, FACADE_TILE, wallTint), x, y + hWall / 2, z, yaw));
+  b.push('concrete', at(box(W + 12, 1.6, D + 12, 3, STONE), x, y + 0.8, z, yaw));
+  b.push(skin, at(box(W, hWall, D, FACADE_TILE, wallTint), x, y + hWall / 2, z, yaw));
   // dark timber-toned cornice band under the eave
-  b.push('concrete_dark', at(box(W2 + 1.0, 0.6, D2 + 1.0, 3, TIMBER_FRAME), x, y + hWall - 0.3, z, yaw));
-  // long pitched roof over the hall
-  b.push('concrete_dark', at(gable(W2 - 8, 9, D2 + 1.6, 3, roofTint), x, y + hWall, z, yaw));
+  b.push('concrete_dark', at(box(W + 1.0, 0.6, D + 1.0, 3, TIMBER_FRAME), x, y + hWall - 0.3, z, yaw));
+  // low pitched roof over the hall — ridge only 7 m above the eave, kept modest on purpose
+  const ridgeH = 7;
+  b.push('concrete_dark', at(gable(W - 10, ridgeH, D + 1.6, 3, roofTint), x, y + hWall, z, yaw));
+  const ridgeTop = hWall + ridgeH; // 18
 
-  // crow-stepped gable at the +x end: three stacked, narrowing tiers flanking the clock tower
-  const gx = W2 / 2 + 1.2;
-  const stepD = [D2 * 0.94, D2 * 0.68, D2 * 0.42];
-  const stepH = 3.4;
+  // ---- dominant crow-stepped gable facade at the +x end: full-width, standing proud of the roof and
+  // well in front of the tower, so it is always the closest/largest thing to a front-on camera. ----
+  const gx = W / 2 + 1.8;
+  const stepD = [D * 0.92, D * 0.68, D * 0.46, D * 0.26];
+  const stepH = [4.6, 4.0, 3.6, 3.2];
   let sy = y + hWall - 1.5;
   for (let i = 0; i < stepD.length; i++) {
     const [px, pz] = off(gx, 0);
-    b.push(skin, at(box(2.4, stepH, stepD[i], FACADE_TILE, wallTint), px, sy + stepH / 2, pz, yaw));
-    b.push('concrete_dark', at(box(2.8, 0.5, stepD[i] + 0.6, 3, TIMBER_FRAME), px, sy + stepH + 0.25, pz, yaw));
-    sy += stepH + 0.3;
+    b.push(skin, at(box(3.6, stepH[i], stepD[i], FACADE_TILE, wallTint), px, sy + stepH[i] / 2, pz, yaw));
+    b.push('concrete_dark', at(box(4.2, 0.55, stepD[i] + 0.7, 3, TIMBER_FRAME), px, sy + stepH[i] + 0.28, pz, yaw));
+    sy += stepH[i] + 0.28;
   }
   {
     const [px, pz] = off(gx, 0);
-    b.push(skin, at(gable(2.4, 2.6, stepD[stepD.length - 1] * 0.7, 3, wallTint), px, sy, pz, yaw + Math.PI / 2));
+    b.push(skin, at(gable(3.6, 3.6, stepD[stepD.length - 1] * 0.72, 3, wallTint), px, sy, pz, yaw + Math.PI / 2));
   }
+  // gable apex now ~11 m above the roof ridge — the tallest thing in frame until the tower behind it.
 
-  // central clock tower, rising past the stepped gable
-  const towerSize = 9.5, towerH = 30;
-  const [tx, tz] = off(gx + 1.5, 0);
+  // ---- slender clock tower, set well back from the gable so it reads as a secondary element rising
+  // through the roof, not a mass fused with the hall. ----
+  const towerSize = 8.5, towerH = 24;
+  const [tx, tz] = off(W / 2 - 8, 0);
   b.push(skin, at(box(towerSize, towerH, towerSize, FACADE_TILE, wallTint), tx, y + towerH / 2, tz, yaw));
-  b.push('concrete_dark', at(box(towerSize + 0.6, 0.6, towerSize + 0.6, 3, TIMBER_FRAME), tx, y + towerH - 6, tz, yaw));
-  // clock face on the front (matches cathedral()'s rose-window construction)
-  const clock = cyl(1.9, 1.9, 0.35, 16, 2, lin('#ded6c2'));
-  clock.rotateX(Math.PI / 2);
-  const [ccx, ccz] = off(gx + 1.5 + towerSize / 2 + 0.2, 0);
-  b.push('lamp_glow', at(clock, ccx, y + towerH - 5, ccz, yaw));
-  // steep pyramidal spire — a square (4-segment) cone rotated 45° to sit flush on the square tower
-  const spireH = 15;
-  b.push('concrete_dark', at(cyl(0.3, towerSize * 0.72, spireH, 4, 3, roofTint), tx, y + towerH + spireH / 2, tz, yaw + Math.PI / 4));
-  b.push('metal', at(cyl(0.15, 0.4, 3, 8, 2, STEEL), tx, y + towerH + spireH + 1.5, tz, yaw));
-  b.push('neon', at(box(0.5, 0.5, 0.5, 1, RED), tx, y + towerH + spireH + 3.2, tz, yaw));
+  // a string-course band just clear of the roofline, so the shaft reads as a tower, not a slab
+  b.push('concrete_dark', at(box(towerSize + 0.5, 0.5, towerSize + 0.5, 3, TIMBER_FRAME), tx, y + ridgeTop + 0.6, tz, yaw));
+  // clock faces on all four sides of the shaft, large and pale, well clear of the roofline — two
+  // v1 bugs fixed here: (1) 'lamp_glow' stays near-black by day (its base colour is a dark glass,
+  // only the emissive lights at night) — 'markings' is white-based, so the vertex tint IS the visible
+  // colour at any hour; (2) a disc built with rotateX(Math.PI/2) then at(..., yaw) ends up facing the
+  // local +Z world direction regardless of where it's positioned, so v1's single disc (positioned on
+  // the +X face) was actually oriented edge-on to a front-on camera — invisible from the most likely
+  // viewing angle. Placing one correctly-oriented disc per side (front/back/left/right) removes any
+  // dependency on which way the camera happens to be looking.
+  const clockY = y + ridgeTop + 3.5, clockR = towerSize / 2 + 0.18;
+  const clockFaces = [
+    { lx: 1, lz: 0, boxRy: 0, axis: 'z', ang: -Math.PI / 2 },
+    { lx: -1, lz: 0, boxRy: Math.PI, axis: 'z', ang: Math.PI / 2 },
+    { lx: 0, lz: 1, boxRy: -Math.PI / 2, axis: 'x', ang: Math.PI / 2 },
+    { lx: 0, lz: -1, boxRy: Math.PI / 2, axis: 'x', ang: -Math.PI / 2 },
+  ];
+  for (const f of clockFaces) {
+    const [fx, fz] = off(W / 2 - 8 + f.lx * clockR, f.lz * clockR);
+    b.push('concrete_dark', at(box(0.3, 5.4, 5.4, 3, TIMBER_FRAME), fx, clockY, fz, yaw + f.boxRy));
+    // Two discs, normals mirrored front/back: FrontSide-only materials cull whichever one points the
+    // "wrong" way, so this is cheap insurance against a sign error in the rotateX/rotateZ pre-rotation
+    // above rather than trusting a single derived orientation to be right from every approach angle.
+    for (const mirror of [1, -1]) {
+      const face = cyl(2.2, 2.2, 0.32, 20, 2, lin('#ece6d6'));
+      if (f.axis === 'z') face.rotateZ(f.ang * mirror); else face.rotateX(f.ang * mirror);
+      b.push('markings', at(face, fx, clockY, fz, yaw));
+    }
+  }
+  // parapet cornice at the top of the shaft — a clear tower-to-spire transition instead of a bare cone
+  // dropped straight onto the wall.
+  const corniceY = towerH;
+  b.push('concrete_dark', at(box(towerSize + 1.4, 0.8, towerSize + 1.4, 3, TIMBER_FRAME), tx, y + corniceY, tz, yaw));
+  // steep pyramidal spire — a square (4-segment) cone rotated 45° to sit flush on the square tower —
+  // sized to roughly a tower-width so it reads as an integrated cap, not an oversized witch's hat.
+  const spireH = towerSize * 1.15;
+  const spireBase = y + corniceY + 0.4;
+  b.push('concrete_dark', at(cyl(0.25, towerSize * 0.64, spireH, 4, 3, roofTint), tx, spireBase + spireH / 2, tz, yaw + Math.PI / 4));
+  b.push('metal', at(cyl(0.12, 0.34, 2.4, 8, 2, STEEL), tx, spireBase + spireH + 1.2, tz, yaw));
+  b.push('neon', at(box(0.4, 0.4, 0.4, 1, RED), tx, spireBase + spireH + 2.5, tz, yaw));
   void rng;
 }
 
