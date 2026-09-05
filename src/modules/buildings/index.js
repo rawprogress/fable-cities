@@ -11,7 +11,9 @@
  * Records: { id, lotId, type, level, x, y, z, yaw, w, d, height, floors, residents, jobs, state, progress,
  *            seed, age, stacks:[{x,y,z,r}], vents:[{x,y,z}] }   (stacks / vents in world coordinates — effects)
  * Events out: building:added, building:removed, building:levelup, building:completed.
- * Events in:  zones:changed (lots removed / rezoned → buildings removed), entity:selected, infoview:changed.
+ * Events in:  zones:changed (lots removed / rezoned → buildings removed), entity:selected, infoview:changed,
+ *             roads:changed (fallback-lots only: drops fallback lots whose road segment was bulldozed,
+ *             mirroring how the zoning module's own roads:changed handler invalidates its lot grid).
  *
  * Rendering: renderer.js pools (InstancedMesh per geometry × material). Building masses are persistent
  * static instances; rooftop / street detail is streamed for the buildings around the camera target
@@ -647,6 +649,19 @@ export async function init(ctx) {
   world.buildings.api = api;
 
   offs.push(events.on('zones:changed', () => { detailDirty = true; reconcile(currentLots()); }));
+  offs.push(events.on('roads:changed', () => {
+    // No-zoning path only: the real zoning module already reacts to roads:changed itself (rebuilding
+    // its lot grid and re-emitting zones:changed, which the handler above reconciles against). Fallback
+    // lots (api.setLots / api.autoZone) have no such grid — a lot whose roadSegmentId points at a
+    // bulldozed segment would otherwise sit there forever with its building fronting a road that no
+    // longer exists. Drop those lots here, the same way a vanished lot is dropped in reconcile().
+    if (!fallbackLots || !fallbackLots.length) return;
+    const segs = world.roads && world.roads.segments;
+    if (!segs) return;
+    const before = fallbackLots.length;
+    fallbackLots = fallbackLots.filter((l) => l.roadSegmentId == null || segs.has(l.roadSegmentId));
+    if (fallbackLots.length !== before) { detailDirty = true; reconcile(currentLots()); }
+  }));
   offs.push(events.on('entity:selected', (p) => {
     const id = p && p.kind === 'building' ? p.id : null;
     selectedId = id;
