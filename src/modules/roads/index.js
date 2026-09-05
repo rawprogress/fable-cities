@@ -41,7 +41,10 @@ export async function init(ctx) {
   ctxRef = ctx;
   const { engine, world, events, assets } = ctx;
   network = new RoadNetwork(world, events);
-  materials = new RoadMaterials(engine);
+  // FUNC-2: world.cityEra is set once, before module init (ARCHITECTURE.md §5b) and never changes for
+  // the life of a session — same as cityStyle — so it's safe to bake into the materials at construction
+  // time rather than threading it through every mesh/uniform update.
+  materials = new RoadMaterials(engine, world.cityEra === 'historic');
   renderer = new RoadRenderer(ctx, network, materials);
 
   world.roads.api = {
