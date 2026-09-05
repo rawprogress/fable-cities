@@ -169,17 +169,19 @@ export function attach(ctx) {
 
     const from = engine.quality.name;
     const to = stepDown(from, 1);
-    if (to === from) { guard.stepped(now); return; }   // already at `low`, nothing left
+    // Already at `low`: no cheaper preset exists, so this step must not be a no-op — go
+    // straight to the one fix still available (thinning traffic) instead of burning one of
+    // the guard's two attempts on nothing (see BACKLOG BUG-2).
+    const atFloor = to === from;
     const second = guard.steps >= 1;
     moveTo(to, `sustained shortfall: median ${guard.medianMs.toFixed(1)} ms over ${(guard.options.sustainMs / 1000)} s (target ${targetFps} fps)`, {
-      deepStep: second,
-      notify: {
-        title: `Graphics lowered to ${cap(to)}`,
-        text: `Your device was not holding ${targetFps} fps. You can set it back in Settings.`,
-      },
+      deepStep: atFloor || second,
+      notify: atFloor
+        ? { title: 'Traffic reduced for performance', text: `Your device was not holding ${targetFps} fps. Graphics is already at the lowest setting.` }
+        : { title: `Graphics lowered to ${cap(to)}`, text: `Your device was not holding ${targetFps} fps. You can set it back in Settings.` },
     });
     guard.stepped(now);
-    store.set(STORE_KEY, to);
+    if (!atFloor) store.set(STORE_KEY, to);
   }
 
   S.unhook = engine.onUpdate(function perfguardTick() {
@@ -235,8 +237,14 @@ export function attach(ctx) {
         if (guard.sample(t, step) === 'stepDown') {
           const from = engine.quality.name;
           const to = stepDown(from, 1);
+          const atFloor = to === from;
           const second = guard.steps >= 1;
-          if (to !== from) moveTo(to, `simulated shortfall at ${fps} fps`, { deepStep: second, notify: { title: `Graphics lowered to ${cap(to)}`, text: `Your device was not holding ${targetFps} fps. You can set it back in Settings.` } });
+          moveTo(to, `simulated shortfall at ${fps} fps`, {
+            deepStep: atFloor || second,
+            notify: atFloor
+              ? { title: 'Traffic reduced for performance', text: `Your device was not holding ${targetFps} fps. Graphics is already at the lowest setting.` }
+              : { title: `Graphics lowered to ${cap(to)}`, text: `Your device was not holding ${targetFps} fps. You can set it back in Settings.` },
+          });
           guard.stepped(t);
         }
       }
