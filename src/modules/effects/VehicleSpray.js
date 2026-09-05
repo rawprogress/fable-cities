@@ -177,7 +177,16 @@ export class VehicleSpray {
       }
       n++;
     }
-    if (this._prev.size > maxE * 8) this._prev.clear();
+    // bounded eviction, not a full wipe: a full clear() would reset every vehicle's spray direction in
+    // the same frame. Map iteration order is insertion order, so the first keys are the oldest entries —
+    // trim just enough of those to get back under the cap, leaving everything else's continuity intact.
+    if (this._prev.size > maxE * 8) {
+      let excess = this._prev.size - maxE * 4;
+      for (const id of this._prev.keys()) {
+        if (excess-- <= 0) break;
+        this._prev.delete(id);
+      }
+    }
     this._live = n;
     this.geometry.instanceCount = n * per;
     if (n) {
