@@ -1616,9 +1616,282 @@ function industrialGerman(b, lot, rng, mass, det) {
   return { height: roofTop, floors: 1 + (L >= 3 ? 1 : 0), residents: 0, jobs, main: { x: 0, z: hz, w: hw, d: hd, h: hallH } };
 }
 
+// ---------------------------------------------------------------------------------------------
+// cityStyle='chinese' recipes (FUNC-1). res-low, res-high, com-low and com-high have dedicated
+// recipes below; office and ind deliberately keep falling back to the American recipe table per
+// the GENERATORS dispatch pattern's sticky decision (see this repo's AGENTS.md) — they are not
+// extended here.
+
+/** Pale ceramic mosaic tile — the near-universal podium/lower-storey cladding on a Chinese
+ *  residential tower: warm white, cream, pale grey, pale beige. Reused for the res-low/res-high
+ *  "tile band" and the com-low/com-high podiums below. */
+const CHINA_TILE_TINTS = [
+  [0.86, 0.84, 0.80], [0.82, 0.81, 0.78], [0.90, 0.88, 0.84], [0.78, 0.77, 0.74],
+  [0.84, 0.80, 0.72], [0.80, 0.82, 0.82], [0.88, 0.86, 0.82],
+];
+/** Curtain-wall families on the taller point-tower levels — cool blue/green/silver glazing, the
+ *  dominant palette on modern Chinese residential and mixed-use towers (distinct from the German
+ *  recipe's rare-accent glass and the American recipe's warmer GLASS_TINTS). */
+const CHINA_GLASS_TINTS = [
+  [0.24, 0.34, 0.40], [0.22, 0.32, 0.30], [0.28, 0.38, 0.44], [0.30, 0.36, 0.34], [0.26, 0.30, 0.36],
+];
+/** Auspicious accent red — entrance canopies and lantern-style wall lamps. */
+const CHINA_ACCENT_RED = [0.55, 0.10, 0.09];
+
+/**
+ * Wall-hung AC condenser units on steel brackets, one per bay per floor — the single most
+ * recognisable texture on a Chinese residential facade (never seen on the German/American
+ * recipes' punched-window or curtain-wall facades). Mounted just under the window band; only
+ * drawn on the tiled portion of a tower, never on the glass-curtain shaft above it.
+ */
+function acUnits(det, rng, hx, hz, hw, hd, floors, floorH, groundH, bayW, faceSign, fromFloor, coverage) {
+  const L = bayLayout(hw, bayW);
+  const z = hz + faceSign * (hd / 2 + 0.16);
+  for (let f = fromFloor; f < floors; f++) {
+    const y = groundH + (f - 1) * floorH + floorH * 0.14;
+    for (let i = 0; i < L.nB; i++) {
+      if (rng.chance(1 - coverage)) continue;
+      const x = hx + L.x0 + (i + 0.5) * L.bay;
+      const uw = rng.range(0.62, 0.80), uh = 0.32, dep = 0.26;
+      P(det, 'box', 'metal_dark', x, y, z, uw, 0.04, dep, { color: [0.30, 0.30, 0.31], t: 1 }); // bracket
+      P(det, 'box', 'paint', x, y + uh / 2 + 0.04, z, uw, uh, dep, { color: [0.78, 0.78, 0.76], t: 1 }); // casing
+      P(det, 'box', 'paint', x, y + uh / 2 + 0.04, z + faceSign * (dep / 2 - 0.01), uw * 0.9, uh * 0.6, 0.02, { color: [0.52, 0.52, 0.50], t: 1 }); // grille
+    }
+  }
+}
+
+/**
+ * Recessed loggia balconies — a Chinese tower's balconies are almost always an inset cut into the
+ * volume (poured as part of the slab), not a projecting steel-and-slab addition the way the
+ * American recipe's balconies are. Drawn as a shadowed back wall + side reveals set inward from
+ * the facade plane, plus a flush balustrade at the opening, so the balcony reads as a void.
+ */
+function recessedBalconies(det, rng, hx, hz, hw, hd, floors, floorH, groundH, bayW, tint, faceSign, fromFloor, coverage) {
+  const L = bayLayout(hw, bayW);
+  const railCol = rng.pick([[0.30, 0.30, 0.32], [0.74, 0.73, 0.70], [0.20, 0.34, 0.24]]);
+  const backCol = [tint[0] * 0.35, tint[1] * 0.35, tint[2] * 0.35];
+  const inset = 0.85;
+  for (let f = fromFloor; f < floors; f++) {
+    const y = groundH + (f - 1) * floorH;
+    for (let i = 0; i < L.nB; i++) {
+      if (rng.chance(1 - coverage)) continue;
+      const x = hx + L.x0 + (i + 0.5) * L.bay;
+      const bw = Math.min(L.bay * 0.82, 2.6);
+      const zFace = hz + faceSign * (hd / 2 + 0.03);
+      const zBack = hz + faceSign * (hd / 2 - inset);
+      const zMid = hz + faceSign * (hd / 2 - inset / 2);
+      P(det, 'box', 'paint', x, y + floorH * 0.42, zBack, bw, floorH * 0.82, 0.10, { color: backCol, t: 1 });
+      P(det, 'box', 'paint', x - bw / 2 + 0.04, y + floorH * 0.42, zMid, 0.08, floorH * 0.82, inset, { color: backCol, t: 1 });
+      P(det, 'box', 'paint', x + bw / 2 - 0.04, y + floorH * 0.42, zMid, 0.08, floorH * 0.82, inset, { color: backCol, t: 1 });
+      P(det, 'box', 'steel', x, y + 0.55, zFace, bw, 0.85, 0.05, { color: railCol, t: 1 });
+    }
+  }
+}
+
+/** Entrance portal shared by the res-low/res-high recipes: a rendered/tiled surround, a red
+ *  canopy and a pair of lantern-style wall lamps — the auspicious-red accent that a plain pale
+ *  tile podium otherwise lacks. */
+function chinaEntrance(mass, det, rng, hx, hz, hw, hd, groundH) {
+  const doorCol = rng.pick(DOOR_TINTS);
+  const fz = hz + hd / 2;
+  P(mass, 'box', 'pave_concrete', hx, 0, fz + 0.30, Math.min(hw, 3.2), 0.7, 0.6, { color: [0.45, 0.44, 0.42] });
+  P(mass, 'box', 'paint', hx, 0.02, fz + 0.06, 1.9, groundH - 0.5, 0.10, { color: [0.28, 0.28, 0.29] });
+  P(mass, 'box', 'paint', hx, 0.05, fz + 0.12, 1.4, groundH - 1.0, 0.08, { color: doorCol });
+  P(mass, 'box', 'paint', hx, groundH - 0.30, fz + 0.55, 2.5, 0.14, 1.0, { color: CHINA_ACCENT_RED });
+  P(det, 'cylLow', 'lamp', hx - 1.1, groundH - 1.05, fz + 0.30, 0.20, 0.32, 0.20, { color: [1, 0.30, 0.20], t: 1 });
+  P(det, 'cylLow', 'lamp', hx + 1.1, groundH - 1.05, fz + 0.30, 0.20, 0.32, 0.20, { color: [1, 0.30, 0.20], t: 1 });
+}
+
+/**
+ * res-low (Chinese): Chinese residential zoning has no real counterpart of the American/German
+ * detached house — even the "low density" tier reads as a squat point block, not a single-family
+ * house on a lawn. A short multi-storey walk-up/mid-rise: pale ceramic tile up through most of the
+ * height, AC condensers on every bay, recessed loggia balconies. Levels 4-5 pick up a glass-curtain
+ * band at the top, foreshadowing the full point-tower massing of the res-high recipe below.
+ */
+function houseChinese(b, lot, rng, mass, det) {
+  const L = b.level, w = lot.w, d = lot.d, seed = rng();
+  const floors = Math.max(4, Math.min(14, [5, 6, 8, 10, 13][L - 1] + rng.int(-1, 2)));
+  const floorH = 2.9, groundH = 3.2;
+  const hw = Math.min(Math.max(9, w * rng.range(0.55, 0.72)), 18);
+  const hd = Math.min(Math.max(9, d * rng.range(0.5, 0.68)), 16);
+  const hz = d / 2 - Math.max(3, d * 0.16) - hd / 2;
+  const glassBand = L >= 4 ? Math.max(1, Math.min(floors - 3, Math.round(floors * 0.3))) : 0;
+  const tileFloors = floors - glassBand;
+  const tint = rng.pick(CHINA_TILE_TINTS);
+  const bayW = rng.range(2.2, 2.9);
+  const bodyH = groundH + (tileFloors - 1) * floorH + (glassBand ? 0.2 : 0.4);
+  wallBox(mass, 'plaster_painted', 0, hz, hw, bodyH, hd, fp('plaster_painted', STYLE.APARTMENT, floorH, groundH, bayW, 0.42, 0.6, seed), tint);
+  acUnits(det, rng, 0, hz, hw, hd, tileFloors, floorH, groundH, bayW, 1, 1, 0.68);
+  acUnits(det, rng, 0, hz, hw, hd, tileFloors, floorH, groundH, bayW, -1, 1, 0.5);
+  recessedBalconies(det, rng, 0, hz, hw, hd, tileFloors, floorH, groundH, bayW, tint, 1, 1, 0.55);
+  let top = bodyH;
+  if (glassBand > 0) {
+    const gTint = rng.pick(CHINA_GLASS_TINTS);
+    const gH = glassBand * floorH + 0.3;
+    P(mass, 'box', 'glass', 0, bodyH - 0.05, hz, hw * 0.97, gH, hd * 0.97,
+      { ...fp('glass', STYLE.CURTAIN, floorH, floorH, rng.range(1.6, 2.1), 0.5, 0.6, seed * 0.6), color: gTint });
+    top = bodyH - 0.05 + gH;
+  }
+  bulkhead(mass, det, rng, hw * 0.22, hz - hd * 0.15, top, 2.2, 2.0, 2.2, [0.55, 0.55, 0.56]);
+  rooftopUnits(mass, det, rng, 0, hz, hw, hd, top, rng.int(1, 3), { antennas: rng.int(0, 2), tank: rng.chance(0.3), vents: false });
+  chinaEntrance(mass, det, rng, 0, hz, hw, hd, groundH);
+  P(mass, 'plane', 'pave_slabs', 0, 0.045, d / 2 - (d / 2 - (hz - hd / 2)) / 2, w - 0.6, 1, (d / 2 - (hz - hd / 2)) + 0.4, { color: [0.66, 0.65, 0.62] });
+  if (L <= 2) shrubs(det, rng, -w / 2 + 1.4, hz, 2, hd * 0.24);
+  const units = Math.max(2, Math.round((hw * hd) / 62)) * floors;
+  const residents = Math.round(units * rng.range(1.9, 2.5));
+  return { height: top, floors, residents, jobs: 0, main: { x: 0, z: hz, w: hw, d: hd, h: bodyH } };
+}
+
+/**
+ * res-high (Chinese): the "dianshi" point-tower silhouette — a slender, near-square-plan tower
+ * rising far taller relative to its footprint than the American/German recipes ever go. Pale tile
+ * podium for roughly the first third of the height (AC condensers + recessed balconies on every
+ * tiled floor), then a clean glass-curtain shaft the rest of the way up — the read of a real
+ * Shenzhen/Chongqing point block towering over a tiled base.
+ */
+function apartmentChinese(b, lot, rng, mass, det) {
+  const L = b.level, w = lot.w, d = lot.d, seed = rng();
+  const sm = rng.range(1.2, 2.0), fm = rng.range(2.4, 3.6), bm = rng.range(2.2, 3.6);
+  const footW = Math.min(w - 2 * sm, 24), footD = Math.min(d - fm - bm, 22);
+  const side = Math.min(footW, footD, 20);
+  const hw = Math.max(12, side * rng.range(0.85, 1.0));
+  const hd = Math.max(12, Math.min(footD, side) * rng.range(0.85, 1.0));
+  const hz = d / 2 - fm - hd / 2;
+  const floorH = 3.0, groundH = 4.0;
+  const maxF = 16 + Math.floor((w * d) / 40);
+  const floors = Math.max(14, Math.min(maxF, [16, 22, 28, 34, 42][L - 1] + rng.int(-2, 3)));
+  const podiumFloors = Math.max(4, Math.round(floors * 0.32));
+  const podH = groundH + (podiumFloors - 1) * floorH + 0.3;
+  const tint = rng.pick(CHINA_TILE_TINTS);
+  const bayW = rng.range(2.4, 3.0);
+  wallBox(mass, 'plaster_painted', 0, hz, hw, podH, hd, fp('plaster_painted', STYLE.APARTMENT, floorH, groundH, bayW, 0.42, 0.58, seed), tint);
+  acUnits(det, rng, 0, hz, hw, hd, podiumFloors, floorH, groundH, bayW, 1, 1, 0.78);
+  acUnits(det, rng, 0, hz, hw, hd, podiumFloors, floorH, groundH, bayW, -1, 1, 0.6);
+  recessedBalconies(det, rng, 0, hz, hw, hd, podiumFloors, floorH, groundH, bayW, tint, 1, 1, 0.6);
+  recessedBalconies(det, rng, 0, hz, hw, hd, podiumFloors, floorH, groundH, bayW, tint, -1, 1, 0.4);
+  const shaftFloors = floors - podiumFloors;
+  const gTint = rng.pick(CHINA_GLASS_TINTS);
+  const shaftBayW = rng.range(1.5, 2.0);
+  const shaftH = shaftFloors * floorH + 0.5;
+  const shaftParams = fp('glass', STYLE.CURTAIN, floorH, floorH, shaftBayW, 0.55, 0.62, seed * 0.6);
+  P(mass, 'box', 'glass', 0, podH - 0.05, hz, hw * 0.96, shaftH, hd * 0.96, { ...shaftParams, color: gTint });
+  const top = podH - 0.05 + shaftH;
+  const crownKind = rng.pick([0, 0, 1, 2]);
+  const crownTop = crown(mass, det, rng, crownKind, 0, hz, hw * 0.9, hd * 0.9, top, 'glass', gTint,
+    (k) => fp('glass', STYLE.CURTAIN, floorH, floorH, 1.8, 0.5, 0.6, seed * k));
+  if (crownKind !== 4) bulkhead(mass, det, rng, hw * 0.2, hz - hd * 0.15, top, hw * 0.3, hd * 0.3, 2.6, [0.5, 0.5, 0.5]);
+  rooftopUnits(mass, det, rng, 0, hz, hw, hd, top, rng.int(1, 3), { antennas: rng.int(0, 2), tank: false, vents: false });
+  chinaEntrance(mass, det, rng, 0, hz, hw, hd, groundH);
+  P(mass, 'plane', 'pave_slabs', 0, 0.045, d / 2 - fm / 2, w - 0.6, 1, fm + 0.4, { color: [0.66, 0.65, 0.62] });
+  shrubs(det, rng, -w / 2 + sm * 0.6, hz, 2, hd * 0.25);
+  shrubs(det, rng, w / 2 - sm * 0.6, hz, 2, hd * 0.25);
+  const units = Math.max(2, Math.round((hw * hd) / 60)) * floors;
+  const residents = Math.round(units * rng.range(2.0, 2.6));
+  return { height: Math.max(crownTop, top), floors, residents, jobs: 0, main: { x: 0, z: hz, w: hw, d: hd, h: podH } };
+}
+
+/**
+ * com-low (Chinese): a tiled shopfront block — pale ceramic tile facade (not render, not brick),
+ * ground-floor glazing with red-and-gold signage boards, and a plain parapet roof; no pitched roof
+ * (that reads German, not Chinese street-level commercial). Levels 4-5 pick up a shallow AC-studded
+ * residential band above the shops, echoing the res-low recipe's tile/AC read on a smaller scale.
+ */
+function shopChinese(b, lot, rng, mass, det) {
+  const L = b.level, w = lot.w, d = lot.d, seed = rng();
+  const sm = rng.range(0.4, 0.9), fm = 0.7;
+  const hw = w - 2 * sm;
+  const hd = Math.min(Math.max(8, d * rng.range(0.55, 0.72)), 20);
+  const hz = d / 2 - fm - hd / 2;
+  const floors = [1, rng.int(1, 2), 2, rng.int(2, 3), 3][L - 1];
+  const groundH = 4.0, floorH = 2.95;
+  const wallH = groundH + (floors - 1) * floorH + 0.3;
+  const tint = rng.pick(CHINA_TILE_TINTS);
+  const bayW = rng.range(2.6, 3.4);
+  wallBox(mass, 'plaster_painted', 0, hz, hw, wallH, hd, fp('plaster_painted', STYLE.RETAIL, floorH, groundH, bayW, 0.48, 0.7, seed), tint);
+  if (floors > 1) { acUnits(det, rng, 0, hz, hw, hd, floors, floorH, groundH, bayW, 1, 1, 0.6); }
+
+  const lay = bayLayout(hw, bayW);
+  const nb = lay.nB, bay = lay.bay, frontZ = hz + hd / 2;
+  const unitBays = Math.max(1, Math.round(nb / rng.int(1, 3)));
+  P(mass, 'box', 'paint', 0, groundH - 0.06, frontZ + 0.10, hw, 0.20, 0.34, { color: CHINA_ACCENT_RED });
+  for (let u = 0; u < nb; u += unitBays) {
+    const nBays = Math.min(unitBays, nb - u);
+    const x = lay.x0 + (u + nBays / 2) * bay;
+    const sw = Math.min(nBays * bay - 0.6, 3.6);
+    P(mass, 'panel', 'sign', x, groundH - 0.80, frontZ + 0.08, sw, sw / 5, 1, { variant: rng.int(0, 7) });
+  }
+  P(mass, 'box', 'paint', 0, wallH - 0.14, hz, hw + 0.20, 0.18, hd + 0.20, { color: [0.44, 0.44, 0.42] });
+  bulkhead(mass, det, rng, -hw * 0.26, hz - hd * 0.24, wallH, 2.2, 2.0, 2.0, [0.55, 0.55, 0.56]);
+  rooftopUnits(mass, det, rng, 0, hz, hw, hd, wallH, rng.int(1, 2), { antennas: rng.int(0, 2), tank: rng.chance(0.25), vents: false });
+
+  const yardD = d - fm - hd - 0.6;
+  if (yardD > 3) {
+    P(mass, 'plane', 'yard_asphalt', 0, 0.04, -d / 2 + yardD / 2 + 0.3, w - 0.6, 1, yardD, { color: [0.52, 0.52, 0.52] });
+    fenceRun(det, 'chain', -w / 2 + 0.3, -d / 2 + 0.3, w / 2 - 0.3, -d / 2 + 0.3, 2.0, GREY);
+  }
+  if (L >= 3) P(mass, 'plane', 'pave_concrete', 0, 0.038, 0, w - 0.5, 1, d - 0.5, { color: [0.47, 0.47, 0.46] });
+  P(mass, 'plane', 'pave_slabs', 0, 0.045, d / 2 - fm / 2, w - 0.4, 1, fm + 0.3, { color: [0.66, 0.65, 0.62] });
+  const jobs = Math.max(3, Math.round((hw * hd) / 42 + (floors - 1) * hw * hd / 60));
+  return { height: wallH, floors, residents: 0, jobs, main: { x: 0, z: hz, w: hw, d: hd, h: wallH } };
+}
+
+/**
+ * com-high (Chinese): a tiled retail podium topped by a slender point-tower shaft — the same
+ * podium-then-shaft logic as the res-high recipe, but with shopfronts/signage at street level
+ * instead of an apartment lobby, so a mixed-use block reads as commercial base + residential-or-
+ * office tower rather than a German Traufhöhe street-wall or an American glass-default skyscraper.
+ */
+function mixedChinese(b, lot, rng, mass, det) {
+  const L = b.level, w = lot.w, d = lot.d, seed = rng();
+  const pw = w - 2.4, pd = d - 2.2, pz = d / 2 - 1.2 - pd / 2;
+  const pf = L <= 2 ? 2 : 3;
+  const groundH = 4.3, floorH = 3.3;
+  const podH = groundH + (pf - 1) * floorH + 0.5;
+  const podTint = rng.pick(CHINA_TILE_TINTS);
+  const bayW = rng.range(2.8, 3.6);
+  wallBox(mass, 'plaster_painted', 0, pz, pw, podH, pd, fp('plaster_painted', STYLE.RETAIL, floorH, groundH, bayW, 0.48, 0.65, seed), podTint);
+  const lay = bayLayout(pw, bayW);
+  const nb = lay.nB, bay = lay.bay, frontZ = pz + pd / 2;
+  P(mass, 'box', 'paint', 0, groundH - 0.06, frontZ + 0.10, pw, 0.22, 0.36, { color: CHINA_ACCENT_RED });
+  for (let i = 0; i < nb; i++) {
+    const x = lay.x0 + (i + 0.5) * bay;
+    if (i % 2 === 0) P(mass, 'panel', 'sign', x, groundH - 0.78, frontZ + 0.08, Math.min(bay - 0.6, 5), Math.min(bay - 0.6, 5) / 5, 1, { variant: rng.int(0, 7) });
+  }
+  // tower — near-square point-tower plan set back inside the podium footprint
+  const tw = pw * rng.range(0.42, 0.58), td = pd * rng.range(0.46, 0.62);
+  const tx = rng.range(-(pw - tw) / 2 + 0.5, (pw - tw) / 2 - 0.5), tz = pz + rng.range(-(pd - td) / 2 + 0.5, (pd - td) / 2 - 0.5);
+  const maxF = 8 + Math.floor((w * d) / 30);
+  const tf = Math.max(6, Math.min(maxF, [8, 12, 18, 26, 34][L - 1] + rng.int(-2, 3)));
+  const tFloorH = 3.0;
+  const tileBand = Math.max(2, Math.round(tf * 0.22));
+  const tileH = tileBand * tFloorH;
+  const tileTint = rng.pick(CHINA_TILE_TINTS);
+  wallBox(mass, 'plaster_painted', tx, tz, tw, tileH, td, fp('plaster_painted', STYLE.APARTMENT, tFloorH, tFloorH, rng.range(2.4, 3.0), 0.45, 0.58, seed * 0.5), tileTint, 0);
+  acUnits(det, rng, tx, tz, tw, td, tileBand, tFloorH, tFloorH, rng.range(2.4, 3.0), 1, 0, 0.6);
+  recessedBalconies(det, rng, tx, tz, tw, td, tileBand, tFloorH, tFloorH, rng.range(2.4, 3.0), tileTint, 1, 0, 0.5);
+  const gTint = rng.pick(CHINA_GLASS_TINTS);
+  const shaftFloors = tf - tileBand;
+  const shaftH = shaftFloors * tFloorH + 0.5;
+  const tParams = fp('glass', STYLE.CURTAIN, tFloorH, tFloorH, rng.range(1.6, 2.1), 0.5, 0.6, seed * 0.6);
+  P(mass, 'box', 'glass', tx, podH - 0.05 + tileH, tz, tw * 0.97, shaftH, td * 0.97, { ...tParams, color: gTint });
+  const top = podH - 0.05 + tileH + shaftH;
+  const crownKind = rng.pick([0, 0, 1, 2]);
+  const crownTop = crown(mass, det, rng, crownKind, tx, tz, tw * 0.9, td * 0.9, top, 'glass', gTint,
+    (k) => fp('glass', STYLE.CURTAIN, tFloorH, tFloorH, 1.8, 0.5, 0.6, seed * k));
+  if (crownKind !== 4) bulkhead(mass, det, rng, tx + tw * 0.22, tz - td * 0.18, top, tw * 0.34, td * 0.34, 2.8, [0.5, 0.5, 0.5]);
+  rooftopUnits(mass, det, rng, tx, tz, tw, td, top, rng.int(1, 3), { antennas: rng.int(0, 2), vents: false });
+  rooftopUnits(mass, det, rng, tx > 0 ? -pw / 4 : pw / 4, pz, pw / 2 - 1, pd - 2, podH, rng.int(1, 3), { vents: false });
+  P(mass, 'plane', 'pave_slabs', 0, 0.045, 0, w - 0.4, 1, d - 0.4, { color: [0.64, 0.63, 0.60] });
+  const jobs = Math.round((pw * pd * pf) / 40 + (tw * td * tileBand) / 60);
+  const residents = Math.round((tw * td * shaftFloors) / 55);
+  return { height: Math.max(crownTop, top), floors: pf + tf, residents, jobs, main: { x: tx, z: tz, w: tw, d: td, h: top } };
+}
+
 const GENERATORS = {
   american: { 'res-low': house, 'res-high': apartment, 'com-low': shop, 'com-high': mixed, office, ind: industrial },
   german: { 'res-low': houseGerman, 'res-high': apartmentGerman, 'com-low': shopGerman, 'com-high': mixedGerman, office: officeGerman, ind: industrialGerman },
+  chinese: { 'res-low': houseChinese, 'res-high': apartmentChinese, 'com-low': shopChinese, 'com-high': mixedChinese },
 };
 
 /**

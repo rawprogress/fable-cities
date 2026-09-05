@@ -11,7 +11,7 @@
  * Pedestrians walk the sidewalk lanes and wait at the kerb until the crossing is clear.
  */
 import { polyAt } from './LaneNetwork.js';
-import { VEHICLE_SPECS, VEHICLE_IDS } from './VehicleModels.js';
+import { VEHICLE_SPECS, VEHICLE_IDS, STYLE_VEHICLE_WEIGHTS } from './VehicleModels.js';
 
 const KIND = { car: 'car', box: 'van', truck: 'truck', bus: 'bus' };   // vocabulary the audio module asked for
 
@@ -30,24 +30,21 @@ function idmAccel(v, v0, gap, dv, aMax) {
   return aMax * (free - inter);
 }
 
-// Per-cityStyle fleet-mix overrides, keyed the same way as buildings/generators.js's GENERATORS
-// table. A style with no entry here falls back to VEHICLE_SPECS' default weights unchanged.
-// German traffic is distinguished from American mainly by proportion, not new vehicle types:
-// far more small hatchbacks/wagons, far fewer full-size pickups/large SUVs. Buses and delivery
-// vans/trucks stay non-zero — both are ordinary in a German city.
-const STYLE_WEIGHT_OVERRIDES = {
-  german: { sedan: 0.30, hatchback: 0.38, suv: 0.08, van: 0.13, truck: 0.08, bus: 0.03 },
-};
-
+// cityStyle-keyed traffic mix: one memoized table per world.cityStyle rather than a single
+// module-level constant, so a Chinese city's spawn weights (heavier two-wheeler share) and a
+// German one's (more hatchbacks/wagons, fewer pickups/large SUVs) both differ from the American
+// default. STYLE_VEHICLE_WEIGHTS (VehicleModels.js) is the single shared table — a style with no
+// entry there falls back to every id's flat VEHICLE_SPECS[id].weight, exactly the previous
+// style-agnostic behaviour, and unlisted styles all share one 'default' cache entry.
 const TYPE_TABLES = new Map();
 function typeTable(cityStyle) {
-  const key = cityStyle && STYLE_WEIGHT_OVERRIDES[cityStyle] ? cityStyle : 'default';
+  const key = cityStyle && STYLE_VEHICLE_WEIGHTS[cityStyle] ? cityStyle : 'default';
   let tbl = TYPE_TABLES.get(key);
   if (tbl) return tbl;
-  const weights = STYLE_WEIGHT_OVERRIDES[key];
+  const overrides = STYLE_VEHICLE_WEIGHTS[key];
   let sum = 0;
   tbl = VEHICLE_IDS.map((id) => {
-    const w = (weights && weights[id] != null) ? weights[id] : VEHICLE_SPECS[id].weight;
+    const w = overrides && overrides[id] != null ? overrides[id] : VEHICLE_SPECS[id].weight;
     sum += w;
     return { id, cum: sum };
   });

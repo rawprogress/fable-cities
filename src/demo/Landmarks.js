@@ -32,6 +32,14 @@ export function buildLandmarks(ctx, gfx, g) {
   const made = [];
   const reserved = [];
   const yaw = g.yaw;
+  // FUNC-1: the first cityStyle-aware pass through this file. Only the 'townhall' and 'cathedral'
+  // pads get a Chinese-specific ensemble below — the tower_deco/tower_round/tower_twin/arena/
+  // observation/concerthall forms stay the same generic American/international forms regardless of
+  // cityStyle, same incremental-rollout shape as the GENERATORS fallback in
+  // src/modules/buildings/generators.js (see this repo's AGENTS.md sticky decision). UX-1 (German
+  // landmarks, still open) should add a `chineseStyle ? … : germanStyle ? … : …` branch alongside
+  // this one rather than inventing a parallel dispatch mechanism.
+  const chineseStyle = world.cityStyle === 'chinese';
 
   const groundY = (u, v) => { const p = g.L(u, v); return terrain.getHeight(p.x, p.z); };
   /** Level a pad and clear its trees, then return the pad height. */
@@ -64,8 +72,20 @@ export function buildLandmarks(ctx, gfx, g) {
       case 'tower_deco': decoTower(b, gfx, rng, p.x, y, p.z, yaw); break;
       case 'tower_round': roundTower(b, gfx, rng, p.x, y, p.z, yaw); break;
       case 'tower_twin': twinTowers(b, gfx, rng, p.x, y, p.z, yaw); break;
-      case 'cathedral': cathedral(b, rng, p.x, y, p.z, yaw); break;
-      case 'townhall': townHall(b, gfx, rng, p.x, y, p.z, yaw); break;
+      case 'cathedral':
+        if (chineseStyle) {
+          pagoda(b, rng, p.x, y, p.z, yaw);
+          // offset along the local depth axis so the gate stands clear of the pagoda's own ~24 m
+          // plinth as a free-standing approach, not fused into the tower's footprint
+          const gx = p.x + Math.sin(yaw) * 26, gz = p.z + Math.cos(yaw) * 26;
+          paifangGate(b, rng, gx, y, gz, yaw);
+        }
+        else cathedral(b, rng, p.x, y, p.z, yaw);
+        break;
+      case 'townhall':
+        if (chineseStyle) templeComplex(b, rng, p.x, y, p.z, yaw);
+        else townHall(b, gfx, rng, p.x, y, p.z, yaw);
+        break;
       default: break;
     }
     place(kind, u, v, y);
@@ -266,6 +286,126 @@ function townHall(b, gfx, rng, x, y, z, yaw) {
   b.push('metal', at(cyl(4.5, 9.5, 9, 20, 4, lin('#5f7a6c')), x, y + 30, z, yaw));
   b.push('metal', at(cyl(1.2, 3.2, 5, 12, 3, lin('#5f7a6c')), x, y + 37, z, yaw));
   b.push('lamp_glow', at(cyl(2.1, 2.1, 0.5, 16, 2, lin('#ded6c2')), x, y + 26.5, z + 0.0, yaw));
+  void rng;
+}
+
+// ------------------------------------------------------------------------------------------------
+// Chinese cityStyle landmarks (FUNC-1)
+
+const LACQUER_RED = lin('#7a1f1a');
+const LACQUER_RED_D = lin('#5c1512');
+const GOLD = lin('#c8a24a');
+const WHITE_STONE = [1.02, 1.0, 0.95];
+
+/**
+ * Multi-tiered pagoda: tapering brick/lacquer body tiers under wide overhanging eave slabs, capped
+ * by a banded finial spire (the sacred "chatra" rings). Upturned eave corners are approximated with
+ * a shallow raised lip rather than true curved geometry — reads correctly at the hero distances this
+ * game renders landmarks from, the same simplification decoTower/roundTower make for their crowns.
+ */
+function pagoda(b, rng, x, y, z, yaw) {
+  const w0 = 18, d0 = 18;
+  let w = w0, d = d0, h = y;
+  const tiers = 7;
+  for (let i = 0; i < tiers; i++) {
+    const bodyH = 6.0 - i * 0.40;
+    // 'paint' (not 'brick'): brick/concrete/stone are albedo-carrying materials whose vertex colour
+    // is a MODULATION around the material's own fixed base colour (see gfx.js's M() comment) — a
+    // saturated lacquer red needs a colour-carrying material (white base) so the tint IS the albedo.
+    b.push('paint', at(box(w, bodyH, d, 2, i % 2 ? LACQUER_RED : LACQUER_RED_D), x, h + bodyH / 2, z, yaw));
+    b.push('paint', at(box(w + 0.3, 0.32, d + 0.3, 1, GOLD), x, h + 0.18, z, yaw));
+    h += bodyH;
+    const ew = w + 5.0, ed = d + 5.0;
+    b.push('concrete_dark', at(box(ew, 0.65, ed, 3, [0.14, 0.14, 0.15]), x, h + 0.32, z, yaw));
+    b.push('paint', at(box(ew * 0.94, 0.20, ed * 0.94, 1, LACQUER_RED_D), x, h + 0.68, z, yaw));
+    h += 0.80;
+    w *= 0.82; d *= 0.82;
+  }
+  // finial: stone plinth, banded mast, shrinking gilded rings, gilded finial ball
+  b.push('concrete', at(cyl(1.6, 2.2, 1.4, 12, 3, WHITE_STONE), x, h + 0.7, z, yaw));
+  const mh = 8.0;
+  b.push('metal', at(cyl(0.16, 0.16, mh, 8, 3, STEEL), x, h + 1.4 + mh / 2, z, yaw));
+  for (let r = 0; r < 5; r++) {
+    const rr = 1.5 - r * 0.22;
+    b.push('paint', at(cyl(rr, rr, 0.16, 12, 2, GOLD), x, h + 1.6 + r * 1.4, z, yaw));
+  }
+  b.push('paint', at(cyl(0.5, 0.5, 0.5, 10, 2, GOLD), x, h + 1.4 + mh + 0.3, z, yaw));
+  // stone plinth at grade
+  b.push('concrete', at(box(w0 * 1.35, 1.0, d0 * 1.35, 3, WHITE_STONE), x, y + 0.5, z, yaw));
+  void rng;
+}
+
+/**
+ * Paifang: a three-bay ceremonial gate — four pillars (the two centre pillars taller, carrying the
+ * tallest cresting roof over the main span), lintel beams and a small tiled roof over each bay. No
+ * walls: the gate reads as a free-standing threshold, the traditional approach to a temple or plaza.
+ */
+function paifangGate(b, rng, x, y, z, yaw) {
+  const offs = [-10, -3.2, 3.2, 10];
+  const heights = [7, 10.4, 10.4, 7];
+  const dxz = (o) => ({ dx: Math.cos(yaw) * o, dz: -Math.sin(yaw) * o });
+  for (let i = 0; i < 4; i++) {
+    const o = offs[i], h = heights[i], p = dxz(o);
+    b.push('paint', at(cyl(0.50, 0.58, h, 10, 3, LACQUER_RED), x + p.dx, y + h / 2, z + p.dz, yaw));
+    b.push('concrete', at(box(1.3, 0.3, 1.3, 2, WHITE_STONE), x + p.dx, y + 0.15, z + p.dz, yaw));
+    b.push('paint', at(box(1.05, 0.10, 1.05, 1, GOLD), x + p.dx, y + h - 0.05, z + p.dz, yaw));
+  }
+  const bayRoof = (mid, span, hTop) => {
+    const p = dxz(mid);
+    b.push('concrete_dark', at(gable(span + 2, 1.8, 2.6, 2, [0.16, 0.16, 0.17]), x + p.dx, y + hTop, z + p.dz, yaw));
+    b.push('paint', at(box(span + 1.4, 0.12, 2.7, 1, GOLD), x + p.dx, y + hTop - 0.05, z + p.dz, yaw));
+  };
+  // side-bay lintels + roofs
+  for (const [a, bi] of [[0, 1], [2, 3]]) {
+    const mid = (offs[a] + offs[bi]) / 2, span = Math.abs(offs[bi] - offs[a]), h = heights[a];
+    const p = dxz(mid);
+    b.push('paint', at(box(span + 1, 0.6, 0.9, 2, LACQUER_RED_D), x + p.dx, y + h - 0.2, z + p.dz, yaw));
+    bayRoof(mid, span, h + 0.3);
+  }
+  // centre-bay lintel + gilded plaque + roof
+  {
+    const mid = (offs[1] + offs[2]) / 2, span = offs[2] - offs[1], h = heights[1];
+    const p = dxz(mid);
+    b.push('paint', at(box(span + 1, 0.8, 1.1, 2, LACQUER_RED_D), x + p.dx, y + h - 0.25, z + p.dz, yaw));
+    b.push('paint', at(box(span * 0.55, 0.28, 1.3, 1, GOLD), x + p.dx, y + h + 0.12, z + p.dz, yaw));
+    bayRoof(mid, span, h + 0.5);
+  }
+  void rng;
+}
+
+/**
+ * Small temple courtyard: a red-lacquered worship hall with a broad hipped roof and a colonnade, a
+ * low perimeter wall on three sides of the forecourt (open at the front, where the paifang gate
+ * marks the approach when both are placed at the same pad), and a bronze incense burner at the
+ * centre of the forecourt.
+ */
+function templeComplex(b, rng, x, y, z, yaw) {
+  const W2 = 26, D2 = 16, wallH = 4.6;
+  b.push('concrete', at(box(W2 + 6, 0.7, D2 + 6, 3, WHITE_STONE), x, y + 0.35, z, yaw));
+  b.push('paint', at(box(W2, wallH, D2, 3, LACQUER_RED), x, y + 0.7 + wallH / 2, z, yaw));
+  const roofW = W2 + 9, roofD = D2 + 9;
+  b.push('concrete_dark', at(gable(roofW, 6.2, roofD, 3, [0.15, 0.16, 0.18]), x, y + 0.7 + wallH, z, yaw));
+  b.push('paint', at(box(roofW + 0.6, 0.26, roofD + 0.6, 2, GOLD), x, y + 0.68 + wallH, z, yaw));
+  // front colonnade
+  const px = Math.sin(yaw) * (D2 / 2 + 2.2), pz = Math.cos(yaw) * (D2 / 2 + 2.2);
+  for (let i = -3; i <= 3; i++) {
+    const dx = Math.cos(yaw) * i * 4.2, dz = -Math.sin(yaw) * i * 4.2;
+    b.push('paint', at(cyl(0.38, 0.46, wallH * 0.92, 10, 3, LACQUER_RED_D), x + px + dx, y + 0.7 + wallH * 0.46, z + pz + dz, 0));
+  }
+  // low perimeter wall: left, right and back (front left open for the approach)
+  const cw = 46, cd = 34, ch = 2.3;
+  for (const s of [-1, 1]) {
+    const dx = Math.cos(yaw) * (s * cw / 2), dz = -Math.sin(yaw) * (s * cw / 2);
+    b.push('brick', at(box(1.0, ch, cd, 3, WHITE_STONE), x + dx, y + ch / 2, z + dz, yaw));
+  }
+  {
+    const dx = Math.sin(yaw) * (cd / 2), dz = Math.cos(yaw) * (cd / 2);
+    b.push('brick', at(box(cw, ch, 1.0, 3, WHITE_STONE), x + dx, y + ch / 2, z + dz, yaw));
+  }
+  // incense burner in the forecourt, between the wall and the hall
+  const bx = -Math.sin(yaw) * 9, bz = -Math.cos(yaw) * 9;
+  b.push('metal', at(cyl(1.05, 1.25, 1.7, 12, 3, [0.35, 0.28, 0.14]), x + bx, y + 0.85, z + bz, yaw));
+  b.push('metal', at(cyl(1.35, 1.35, 0.22, 12, 2, [0.30, 0.24, 0.12]), x + bx, y + 1.8, z + bz, yaw));
   void rng;
 }
 
