@@ -30,13 +30,30 @@ function idmAccel(v, v0, gap, dv, aMax) {
   return aMax * (free - inter);
 }
 
-let TYPE_TABLE = null;
-function typeTable() {
-  if (TYPE_TABLE) return TYPE_TABLE;
+// Per-cityStyle fleet-mix overrides, keyed the same way as buildings/generators.js's GENERATORS
+// table. A style with no entry here falls back to VEHICLE_SPECS' default weights unchanged.
+// German traffic is distinguished from American mainly by proportion, not new vehicle types:
+// far more small hatchbacks/wagons, far fewer full-size pickups/large SUVs. Buses and delivery
+// vans/trucks stay non-zero — both are ordinary in a German city.
+const STYLE_WEIGHT_OVERRIDES = {
+  german: { sedan: 0.30, hatchback: 0.38, suv: 0.08, van: 0.13, truck: 0.08, bus: 0.03 },
+};
+
+const TYPE_TABLES = new Map();
+function typeTable(cityStyle) {
+  const key = cityStyle && STYLE_WEIGHT_OVERRIDES[cityStyle] ? cityStyle : 'default';
+  let tbl = TYPE_TABLES.get(key);
+  if (tbl) return tbl;
+  const weights = STYLE_WEIGHT_OVERRIDES[key];
   let sum = 0;
-  TYPE_TABLE = VEHICLE_IDS.map((id) => { sum += VEHICLE_SPECS[id].weight; return { id, cum: sum }; });
-  TYPE_TABLE.total = sum;
-  return TYPE_TABLE;
+  tbl = VEHICLE_IDS.map((id) => {
+    const w = (weights && weights[id] != null) ? weights[id] : VEHICLE_SPECS[id].weight;
+    sum += w;
+    return { id, cum: sum };
+  });
+  tbl.total = sum;
+  TYPE_TABLES.set(key, tbl);
+  return tbl;
 }
 
 export class TrafficSim {
@@ -78,7 +95,7 @@ export class TrafficSim {
 
   // ------------------------------------------------------------------ spawning
   _pickType() {
-    const tbl = typeTable();
+    const tbl = typeTable(this.world && this.world.cityStyle);
     const r = this.rng() * tbl.total;
     for (const t of tbl) if (r <= t.cum) return t.id;
     return tbl[0].id;

@@ -116,7 +116,7 @@ export function buildDistrictGround(ctx, gfx, g) {
 
       if (hasPark) {
         lots++;
-        parkingDetail(props, g, rng, uc, vc, parkHalfU, parkHalfV, ground, budget);
+        parkingDetail(props, g, rng, uc, vc, parkHalfU, parkHalfV, ground, budget, world.cityStyle);
       }
       // a service court prop or two per block: bins by the back wall, a planter on the plaza
       blockProps(props, g, rng, uc, vc, halfU, halfV, ground, type);
@@ -167,7 +167,7 @@ function programme(type, i, j) {
 }
 
 /** Bay markings + parked cars for one off-street car park. */
-function parkingDetail(props, g, rng, uc, vc, halfU, halfV, ground, budget) {
+function parkingDetail(props, g, rng, uc, vc, halfU, halfV, ground, budget, cityStyle) {
   const bay = 2.65, depth = 5.0;
   const rows = Math.max(1, Math.floor((halfV * 2) / (depth * 2 + 6)));
   const cols = Math.floor((halfU * 2 - 2) / bay);
@@ -187,7 +187,7 @@ function parkingDetail(props, g, rng, uc, vc, halfU, halfV, ground, budget) {
           budget.cars--;
           const cu = u + bay * 0.5, cv = v + depth * 0.5 * side;
           const q = g.L(cu, cv);
-          addParkedCar(props, rng, q.x, ground(q.x, q.z) + KERB, q.z, g.yaw + (side < 0 ? 0 : Math.PI));
+          addParkedCar(props, rng, q.x, ground(q.x, q.z) + KERB, q.z, g.yaw + (side < 0 ? 0 : Math.PI), cityStyle);
         }
       }
     }
