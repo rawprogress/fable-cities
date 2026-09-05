@@ -20,6 +20,15 @@ scooter-heavy traffic mix confirmed live (~47% of a Chinese demo city's
 vehicles vs ~10% American, moving AND parked) — `office`/`ind` still fall
 back to American for both styles.
 
+A second, independent `cityEra` mechanism (`modern` default, or `historic`;
+`FUNC-2`, `ARCHITECTURE.md` §5b) is now also live, crossed with `cityStyle`
+via a flat `'<cityStyle>-historic'` dispatch key. Only `chinese`+`historic`
+has dedicated content so far (a ~1900s treaty-port colonial proof slice:
+`res-low`/`res-high` building recipes plus a rickshaw/early-automobile
+vehicle mix) — the other five `(style, era)` pairs, `com-low`/`com-high` for
+`chinese`+`historic`, and any roads/zoning/services historic pass are open
+scope, see `BACKLOG.md` `FUNC-2`.
+
 ## Stack
 
 Vite 8 + Three.js r185 + vanilla JS, Node >=20.19. A Puppeteer-driven smoke
@@ -40,14 +49,15 @@ must not error; warnings are fine, not yet a hard gate) + `npm run build` +
 
 ## Open backlog (summary)
 
-14 open items, nothing in progress. Full detail and IDs in `BACKLOG.md` —
-this summary was last refreshed 2026-09-05 after `FUNC-1` (Chinese style)
-and `UX-2` (German vehicle mix) shipped (see Recent context below);
-re-check the actual counts there before trusting this paragraph if it's
-been a while.
+13 open items, 1 in progress (`FUNC-2`). Full detail and IDs in
+`BACKLOG.md` — this summary was last refreshed 2026-09-05 after `FUNC-2`'s
+mechanism + chinese-historic proof slice shipped (see Recent context
+below); re-check the actual counts there before trusting this paragraph if
+it's been a while.
 
-- 🎯 Functionality: `FUNC-2` (historic-era toggle — flagged as needing its
-  own scoping pass), `FUNC-4` (no bankruptcy consequence). `FUNC-1`
+- 🎯 Functionality: `FUNC-2` (historic-era toggle — mechanism + one
+  (style, era) pair shipped, 5 pairs + roads/zoning/services remain,
+  in progress), `FUNC-4` (no bankruptcy consequence). `FUNC-1`
   (Chinese style) and `FUNC-3` (save/load) shipped 2026-09-05.
 - 🎨 UI/UX: `UX-1` (German landmarks), `UX-3` (modal focus trap). `UX-2`
   (German vehicle mix) shipped 2026-09-05.
@@ -72,6 +82,88 @@ been a while.
   remote situation.
 
 ## Recent context
+
+### 2026-09-05 (Historic-era mechanism + chinese-historic proof slice — FUNC-2)
+Shipped in a worktree (`worktree-agent-a4cbe18a97c697e37`), merging local
+`main` first (the auto-created worktree branch had forked before `FUNC-1`
+landed) and again right before the final commit (no conflicts either time —
+`FUNC-1`/`UX-2`'s heavy concurrent activity in `generators.js`/
+`VehicleModels.js`/`TrafficSim.js` had already landed on `main` by the first
+merge). Deliberately scoped to the mechanism plus **one** proof slice, per
+the backlog item's own explicit "needs its own scoping pass, don't attempt
+all 6 variants" instruction — see `BACKLOG.md` `FUNC-2` for exactly what
+remains.
+
+- **Mechanism** (`world.cityEra`, `'modern'`|`'historic'`, default
+  `'modern'`, URL `?era=`): threaded through `Config`/`World`/the menu/
+  `main.js`/`persistence` the same way `world.cityStyle` was — same fields,
+  same `saveMeta`/`continue` handling, same URL-override precedence.
+  Unlike `?style=`, `?era=` is a small closed enum: Config.js resolves
+  anything other than the literal string `historic` to `modern` rather than
+  passing an unrecognized value through (there's no per-consumer fallback
+  mechanism for era the way there is for style). Menu (`src/modules/menu/
+  index.js`) got a second "Era" radio-button fieldset (`ERAS` array) right
+  next to the existing "Architecture" one — same markup/wiring pattern,
+  `choice.cityEra` added alongside `choice.cityStyle`. `persistence/
+  index.js`'s save format gained `meta.cityEra` (read with `|| 'modern'`
+  everywhere, so a pre-`FUNC-2` save is treated as the modern era its
+  buildings actually were — no version bump needed).
+- **Dispatch-key shape, decided and documented for the next 5 pairs:** a
+  flat `'<cityStyle>-historic'` string (e.g. `'chinese-historic'`), built
+  once by each consumer (`buildings/index.js`'s `applyRecipe()`,
+  `TrafficSim.js`'s `_pickType()`) and looked up with one extra fallback
+  step layered onto the existing style lookup — try `'<style>-historic'`,
+  then `'<style>'`, then the flat default (American recipe / flat per-id
+  vehicle weight). Chosen over a nested `GENERATORS[style][era]` /
+  `STYLE_VEHICLE_WEIGHTS[style][era]` table specifically because it needed
+  *zero* shape change to either table — just a new key — which matters
+  because both tables are already shared, actively-merged-into files
+  (`FUNC-1`/`UX-2` both touched them this week).
+- **chinese-historic proof slice** (chosen because the backlog item itself
+  flagged it as cheapest — keeps motor vehicles, so no new movement model
+  needed): `houseChineseHistoric`/`apartmentChineseHistoric` in
+  `generators.js` (`res-low`/`res-high` only, matching FUNC-1's own minimum)
+  — a Shanghai-lilong shikumen row house (grey/red brick, stone-gate
+  entrance, green shutters, shallow hip tile roof, no AC/glass) and a
+  treaty-port veranda apartment block (stone colonnade at ground level,
+  cornice-banded brick, 4-6 floors, same no-AC/no-glass restriction).
+  Vehicle mix: a brand-new `rickshaw` vehicle kind (`VehicleModels.js`,
+  `rickshawShell()` — plain-box body like `scooter`/FUNC-1, not the loft
+  pipeline; needed a matching `lampOffsets()` branch in `Renderer.js`, same
+  requirement FUNC-1 hit) plus a heavy `sedan` share standing in for "early
+  automobiles" (a deliberate simplification — reusing the existing generic
+  4-door shape rather than modelling a bespoke vintage car; documented as
+  remaining scope, not silently punted). SUVs/vans/trucks/buses/scooters
+  are explicitly zeroed in the `'chinese-historic'` `STYLE_VEHICLE_WEIGHTS`
+  entry (anachronistic for the era) rather than left unlisted, since an
+  unlisted id falls back to its flat non-zero weight.
+- **Verification:** `npm run build` clean; `npm run lint` 0 errors (126
+  warnings, all pre-existing lines shifted by the new code, none introduced
+  by it — confirmed by checking every warning's line content against this
+  diff). `tools/check.mjs` against `?style=chinese&era=historic`,
+  `?era=modern`, and the bare default all exit 0, 0 console errors, every
+  module `ok` — `?era=modern` and the bare default produce byte-identical
+  scene mesh counts, confirming the new axis is additive. `tools/shot.mjs`
+  screenshots (`shots/func2/`, gitignored) confirm colonial brick/hip-roof
+  houses and the veranda apartment block's stone colonnade up close, plus a
+  rickshaw and a plain sedan on the road (zero scooters/SUVs/vans/trucks/
+  buses seen). Interactive browser check: the menu's Era selector renders
+  and wires correctly (`chinese`+`historic` choice resolves to
+  `world.cityStyle==='chinese'`/`world.cityEra==='historic'`, all modules
+  `ok`), and a save/continue round-trip preserves `cityEra` across reload.
+
+**Left for next session:** the other five `(style, era)` pairs
+(`american`+historic, `german`+historic; `chinese`+modern/`german`+modern/
+`american`+modern already exist as the pre-`FUNC-2` baseline), `com-low`/
+`com-high` for `chinese`+historic, and the roads/materials (cobblestone vs
+asphalt), zone-taxonomy (no `office` zone in 1300s Germany), and services/
+economy historic-reinterpretation follow-ups the backlog item's own
+scoping analysis called out as separate, harder, cross-cutting work — see
+`BACKLOG.md` `FUNC-2`'s rewritten body for the exact breakdown. Next
+cheapest pair to attempt is probably `german`+historic's `res-low` (medieval
+Fachwerk is a strong, well-documented visual, and — like the frontier era —
+needs a no-motor-vehicles traffic answer, which is the actually-hard part
+still unsolved by this session's slice).
 
 ### 2026-09-05 (Chinese cityStyle — buildings, landmarks, vehicle mix — FUNC-1)
 Shipped the bulk of `FUNC-1` in a worktree (`worktree-func1-chinese`, this

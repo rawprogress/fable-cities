@@ -1888,20 +1888,167 @@ function mixedChinese(b, lot, rng, mass, det) {
   return { height: Math.max(crownTop, top), floors: pf + tf, residents, jobs, main: { x: tx, z: tz, w: tw, d: td, h: top } };
 }
 
+// ---------------------------------------------------------------------------------------------
+// cityStyle='chinese', cityEra='historic' recipes (FUNC-2 proof slice). Colonial-era treaty-port
+// (~1900s-1930s Shanghai concession) look: grey/red brick masonry, a stone shikumen-style door
+// surround, green-shuttered windows and shallow hip tile roofs — no AC condensers (predates
+// residential air conditioning), no glass curtain, no point-tower massing, the opposite silhouette
+// from the modern 'chinese' recipes above. res-low/res-high only, mirroring the minimum FUNC-1
+// established for a brand-new style/era key; com-low/com-high and every other (style, era) pair are
+// tracked as remaining scope in BACKLOG.md FUNC-2, not attempted here.
+//
+// Dispatch-key shape: a flat '<cityStyle>-historic' string (e.g. 'chinese-historic'), not a nested
+// GENERATORS[cityStyle][cityEra] table. Chosen because generate() below already does a single
+// style-keyed table lookup with a one-level fallback (the GENERATORS dispatch pattern's sticky
+// decision in AGENTS.md) — a flat key extends that same lookup with one extra fallback step (try
+// '<style>-historic', then '<style>', then 'american') instead of introducing a second lookup
+// dimension that every existing style/table would need to grow a branch for. The other five (style,
+// era) pairs should follow this same '<style>-historic' key convention when they're built.
+
+const CHINA_COLONIAL_BRICK_TINTS = [
+  [0.34, 0.33, 0.32], [0.30, 0.29, 0.29], [0.40, 0.30, 0.26], [0.44, 0.22, 0.18], [0.38, 0.37, 0.35],
+];
+/** Cream limestone dressing — door surrounds, lintels, cornice bands, colonnade columns. */
+const CHINA_COLONIAL_TRIM = [0.78, 0.74, 0.64];
+const CHINA_COLONIAL_ROOF_TINTS = [
+  [0.22, 0.22, 0.23], [0.18, 0.19, 0.20], [0.28, 0.24, 0.20], [0.24, 0.23, 0.22],
+];
+
+/** Shikumen ("stone gate") entrance: a black lacquered timber door set in a cream stone surround
+ *  with a plain lintel above — the single most recognisable feature of a Shanghai lilong row house,
+ *  and the detail that reads "colonial Chinese" rather than "German" even though both recipes are
+ *  masonry-and-shutters at a glance. */
+function shikumenEntrance(mass, hx, hz, hw, hd, groundH) {
+  const fz = hz + hd / 2;
+  P(mass, 'box', 'wall_stone', hx, groundH * 0.5, fz + 0.05, 1.5, groundH - 0.4, 0.14, { color: CHINA_COLONIAL_TRIM });
+  P(mass, 'box', 'paint', hx, groundH * 0.5 - 0.05, fz + 0.11, 1.1, groundH - 0.7, 0.08, { color: [0.08, 0.06, 0.05] });
+  P(mass, 'box', 'wall_stone', hx, groundH - 0.25, fz + 0.06, 1.7, 0.30, 0.16, { color: CHINA_COLONIAL_TRIM }); // lintel
+  P(mass, 'plane', 'pave_slabs', hx, 0.045, fz + 0.5, 1.6, 1, 1.0, { color: [0.56, 0.55, 0.52] });
+}
+
+/**
+ * res-low (Chinese, historic): a Shanghai-lilong shikumen row house — two-to-three-storey grey/red
+ * brick masonry, a stone-gate entrance, green-shuttered windows above, and a shallow hip tile roof.
+ * Deliberately cramped and party-walled compared to every other res-low recipe in this file — no
+ * side-yard shrubs, no detached garage (cars/garages don't belong in this era), just a low perimeter
+ * wall around a narrow frontage.
+ */
+function houseChineseHistoric(b, lot, rng, mass, det) {
+  const L = b.level, w = lot.w, d = lot.d, seed = rng();
+  const floors = L <= 2 ? 2 : rng.int(2, 3);
+  const floorH = 2.75, groundH = 2.85;
+  const wallH = groundH + (floors - 1) * floorH + 0.3;
+  const hw = Math.min(Math.max(6.5, w * rng.range(0.62, 0.82)), 11); // narrow party-wall frontage
+  const hd = Math.min(Math.max(7, d * rng.range(0.55, 0.7)), 13);
+  const hz = d / 2 - Math.max(2.5, d * 0.14) - hd / 2;
+  const brick = rng.pick(['brick_red', 'brick_yellow']);
+  const tint = rng.pick(CHINA_COLONIAL_BRICK_TINTS);
+  const bayW = rng.range(1.7, 2.1);
+  wallBox(mass, brick, 0, hz, hw, wallH, hd, fp(brick, STYLE.HOUSE, floorH, groundH, bayW, 0.32, 0.55, seed), tint);
+  shutters(det, rng, 0, hz, hw, hd, floors, floorH, groundH, 1); // upper floors only — ground floor is the stone gate, not windows
+
+  // ---- shallow hip tile roof: lower pitch than the German recipe's steep Satteldach, and never
+  // the flat parapet the modern Chinese recipes use ----
+  const ov = 0.5;
+  const rw = hw + 2 * ov, rd = hd + 2 * ov;
+  const ratio = Math.min(rw, rd) / Math.max(rw, rd);
+  const roofGeo = ratio > 0.85 ? 'hip50' : ratio > 0.62 ? 'hip35' : 'hip25';
+  const roofColor = rng.pick(CHINA_COLONIAL_ROOF_TINTS);
+  const rh = (Math.min(rw, rd) / 2) * 0.55;
+  P(mass, 'box', 'paint', 0, wallH - 0.16, hz, rw, 0.12, rd, { color: CHINA_COLONIAL_TRIM.map((c) => c * 0.7) });
+  P(mass, roofGeo, 'tiles_b', 0, wallH, hz, rw, rh, rd, { color: roofColor });
+  if (rng.chance(0.55)) { // brick heating-stove flue — decorative only, mirrors houseGerman's chimney
+    const cx = hw * rng.range(-0.3, 0.3), cz = hz + hd * rng.range(-0.25, 0.25);
+    P(mass, 'box', brick, cx, wallH + rh * 0.5, cz, 0.5, rh + 1.0, 0.5, { ...plain(brick), color: tint.map((c) => c * 0.82) });
+    P(mass, 'box', 'metal_dark', cx, wallH + rh + 1.0, cz, 0.6, 0.08, 0.6, { color: [0.28, 0.28, 0.30] });
+  }
+
+  shikumenEntrance(mass, 0, hz, hw, hd, groundH);
+  lotPerimeterFence(det, w, d, 2.1, 'wall', [0.42, 0.40, 0.37], 1.8);
+  P(mass, 'plane', 'pave_slabs', 0, 0.045, d / 2 - (d / 2 - (hz - hd / 2)) / 2, w - 0.6, 1, (d / 2 - (hz - hd / 2)) + 0.4, { color: [0.52, 0.51, 0.48] });
+  const units = Math.max(1, Math.round((hw * hd) / 55)) * floors;
+  const residents = Math.round(units * rng.range(2.4, 3.2)); // dense multi-family lilong occupancy, no elevator
+  return { height: wallH + rh, floors, residents, jobs: 0, main: { x: 0, z: hz, w: hw, d: hd, h: wallH } };
+}
+
+/**
+ * res-high (Chinese, historic): a treaty-port veranda apartment block — an arcaded ground-floor
+ * colonnade, dressed-stone cornice banding on plain brick, and a shallow hip tile roof over a much
+ * lower total height than the modern res-high point tower (colonial-era Shanghai apartment blocks
+ * topped out around 4-6 storeys, not 15+). No glass, no AC, no rooftop mechanical plant.
+ */
+function apartmentChineseHistoric(b, lot, rng, mass, det) {
+  const L = b.level, w = lot.w, d = lot.d, seed = rng();
+  const floors = Math.max(4, Math.min(6, 3 + L));
+  const floorH = 3.1, groundH = 3.6;
+  const wallH = groundH + (floors - 1) * floorH + 0.3;
+  const hw = Math.min(Math.max(12, w * rng.range(0.7, 0.85)), 22);
+  const hd = Math.min(Math.max(11, d * rng.range(0.6, 0.75)), 18);
+  const hz = d / 2 - Math.max(3, d * 0.14) - hd / 2;
+  const brick = rng.pick(['brick_red', 'brick_white']);
+  const tint = rng.pick(CHINA_COLONIAL_BRICK_TINTS);
+  const bayW = rng.range(2.2, 2.7);
+  wallBox(mass, brick, 0, hz, hw, wallH, hd, fp(brick, STYLE.APARTMENT, floorH, groundH, bayW, 0.36, 0.55, seed), tint);
+  shutters(det, rng, 0, hz, hw, hd, floors, floorH, groundH, 1);
+
+  // ---- arcaded ground-floor veranda: a colonnade of round stone columns under a cornice band ----
+  const lay = bayLayout(hw, bayW);
+  const colH = groundH - 0.5, frontZ = hz + hd / 2 + 0.75;
+  for (let i = 0; i <= lay.nB; i++) {
+    const x = lay.x0 + i * lay.bay;
+    P(mass, 'cylLow', 'wall_stone', x, 0, frontZ, 0.32, colH, 0.32, { color: CHINA_COLONIAL_TRIM });
+  }
+  P(mass, 'box', 'wall_stone', 0, colH, frontZ, hw + 0.6, 0.24, 1.5, { color: CHINA_COLONIAL_TRIM });
+  P(mass, 'plane', 'pave_slabs', 0, 0.02, frontZ, hw, 1, 1.5, { color: [0.56, 0.55, 0.52] });
+
+  // ---- stone cornice banding between floors, replacing the modern recipe's AC-condenser bands ----
+  for (let f = 1; f < floors; f++) {
+    P(det, 'box', 'wall_stone', 0, groundH + (f - 1) * floorH - 0.06, hz + hd / 2 + 0.02, hw + 0.10, 0.10, 0.10, { color: CHINA_COLONIAL_TRIM, t: 1 });
+  }
+
+  // ---- shallow hip tile roof over a strong cornice, never the modern recipes' flat parapet ----
+  const ov = 0.6;
+  const rw = hw + 2 * ov, rd = hd + 2 * ov;
+  const ratio = Math.min(rw, rd) / Math.max(rw, rd);
+  const roofGeo = ratio > 0.85 ? 'hip50' : ratio > 0.62 ? 'hip35' : 'hip25';
+  const roofColor = rng.pick(CHINA_COLONIAL_ROOF_TINTS);
+  const rh = (Math.min(rw, rd) / 2) * 0.42;
+  P(mass, 'box', 'wall_stone', 0, wallH - 0.22, hz, rw, 0.30, rd, { color: CHINA_COLONIAL_TRIM });
+  P(mass, roofGeo, 'tiles_b', 0, wallH, hz, rw, rh, rd, { color: roofColor });
+
+  const frontDepth = d / 2 - (hz - hd / 2 - 0.75);
+  P(mass, 'plane', 'pave_slabs', 0, 0.045, d / 2 - frontDepth / 2, w - 0.6, 1, frontDepth + 0.4, { color: [0.54, 0.53, 0.50] });
+  const jobs = Math.max(3, Math.round((hw * hd) / 70));
+  const residents = Math.round((hw * hd * (floors - 1)) / 42);
+  return { height: wallH + rh, floors, residents, jobs, main: { x: 0, z: hz, w: hw, d: hd, h: wallH } };
+}
+
 const GENERATORS = {
   american: { 'res-low': house, 'res-high': apartment, 'com-low': shop, 'com-high': mixed, office, ind: industrial },
   german: { 'res-low': houseGerman, 'res-high': apartmentGerman, 'com-low': shopGerman, 'com-high': mixedGerman, office: officeGerman, ind: industrialGerman },
   chinese: { 'res-low': houseChinese, 'res-high': apartmentChinese, 'com-low': shopChinese, 'com-high': mixedChinese },
+  // cityEra='historic' proof slice (FUNC-2) — flat '<style>-historic' key, see the comment above
+  // houseChineseHistoric for why this isn't a nested GENERATORS.chinese.historic table instead.
+  'chinese-historic': { 'res-low': houseChineseHistoric, 'res-high': apartmentChineseHistoric },
 };
 
 /**
  * Build the recipe for a building record on its lot.
  * @param {object} env  { ground(lx, lz) → terrain height relative to the building origin }
+ * @param {string} style  world.cityStyle, or (see main.js/buildings/index.js) '<cityStyle>-historic'
+ *   when world.cityEra === 'historic'. Table lookup falls back per zone type: the historic table for
+ *   this exact style, then that style's modern table, then American — so a (style, era) pair with no
+ *   dedicated recipe for a given zone type quietly renders as that style's modern building rather
+ *   than erroring, the same incremental-rollout shape as the existing cityStyle-only fallback (see
+ *   the GENERATORS dispatch pattern's sticky decision in AGENTS.md).
  * @returns {{ mass: object[], detail: object[], height:number, floors:number, residents:number, jobs:number, main:object }}
  */
 export function generate(b, lot, rng, env, style = 'american') {
-  const table = GENERATORS[style] || GENERATORS.american;
-  const gen = table[b.type] || GENERATORS.american[b.type] || GENERATORS.american['res-low'];
+  const ERA_SUFFIX = '-historic';
+  const baseStyle = style.endsWith(ERA_SUFFIX) ? style.slice(0, -ERA_SUFFIX.length) : style;
+  const historicTable = GENERATORS[style];
+  const baseTable = GENERATORS[baseStyle] || GENERATORS.american;
+  const gen = (historicTable && historicTable[b.type]) || baseTable[b.type] || GENERATORS.american[b.type] || GENERATORS.american['res-low'];
   const mass = [], detail = [];
   CUR = { stacks: [], vents: [] };
   GROUND = env && typeof env.ground === 'function' ? env.ground : () => 0;

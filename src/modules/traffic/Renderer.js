@@ -71,6 +71,13 @@ function lampOffsets(spec) {
     return { head: [[0, headY, hz - 0.10], [0, headY, hz - 0.10]],
       tail: [[0, tailY, -hz + 0.06], [0, tailY, -hz + 0.06]] };
   }
+  if (spec.kind === 'rickshaw') {
+    // same single-centred-lamp shape as 'bike' above (a pedicab has no paired headlamps either) —
+    // positioned against rickshawShell()'s lower deckY (spec.wheelR * 0.5, vs. the scooter's 0.62).
+    const headY = spec.wheelR * 0.5 + 0.30, tailY = spec.wheelR * 0.5 + 0.20;
+    return { head: [[0, headY, hz - 0.05], [0, headY, hz - 0.05]],
+      tail: [[0, tailY, -hz + 0.12], [0, tailY, -hz + 0.12]] };
+  }
   return { head: [[-hw * 0.68, spec.floor + 0.26, hz], [hw * 0.68, spec.floor + 0.26, hz]],
     tail: [[-hw * 0.72, spec.winLo - 0.42, -hz], [hw * 0.72, spec.winLo - 0.42, -hz]] };
 }

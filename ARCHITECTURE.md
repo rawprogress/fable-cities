@@ -127,29 +127,60 @@ The game boots into one of two worlds, chosen by the player before anything is g
 player's seed has to reach the terrain generator. Its `init()` is therefore a no-op. Contract:
 
 ```js
-showStartScreen(ctx, opts?) -> Promise<{ mode:'new'|'demo'|'continue', seed:number, cityName:string, quality?:string, cityStyle?:string }>
+showStartScreen(ctx, opts?) -> Promise<{ mode:'new'|'demo'|'continue', seed:number, cityName:string, quality?:string, cityStyle?:string, cityEra?:string }>
 setProgress(fraction, text)   // optional, mirrors the core loading bar while modules initialise
 hide()
 ```
 
 `opts.saveMeta` (from `persistence.readSaveMeta()`, §5c) offers a third `continue` choice when a save
-exists. For `continue`, `main.js` re-derives `seed`/`cityName`/`cityStyle` from the save itself rather
-than trusting the resolved choice's fields (the form still shows whatever the player was last typing).
+exists. For `continue`, `main.js` re-derives `seed`/`cityName`/`cityStyle`/`cityEra` from the save
+itself rather than trusting the resolved choice's fields (the form still shows whatever the player
+was last typing).
 
 Core applies the result before initialising modules: it sets `config.seed`, `world.seed`, a fresh
-`world.rng`, `world.economy.cityName`, `config.cityStyle` / `world.cityStyle` and `config.demo`, then
-emits `game:start` with the choice. `ctx.startChoice` holds it for anyone who needs it later.
+`world.rng`, `world.economy.cityName`, `config.cityStyle` / `world.cityStyle`,
+`config.cityEra` / `world.cityEra` and `config.demo`, then emits `game:start` with the choice.
+`ctx.startChoice` holds it for anyone who needs it later.
 
-`world.cityStyle` (`'american'` default, or `'german'`; URL `?style=`) is read once per building by the
-buildings module's `generate()` and selects which recipe table in `GENERATORS` a zone type dispatches
-to (`src/modules/buildings/generators.js`). All six zone types (`res-low`, `res-high`, `com-low`,
-`com-high`, `office`, `ind`) have a dedicated `german` recipe. A style added later that doesn't cover
-every zone type falls back to the American recipe table per zone type until it does — see the
-`GENERATORS` dispatch pattern's sticky decision in this repo's `AGENTS.md`. A module adding a new
-per-style recipe adds it to the same `GENERATORS` table; it does not need new World/Config plumbing.
+`world.cityStyle` (`'american'` default, or `'german'`/`'chinese'`; URL `?style=`) is read once per
+building by the buildings module's `generate()` and selects which recipe table in `GENERATORS` a zone
+type dispatches to (`src/modules/buildings/generators.js`). All six zone types (`res-low`, `res-high`,
+`com-low`, `com-high`, `office`, `ind`) have a dedicated `german` recipe. A style added later that
+doesn't cover every zone type falls back to the American recipe table per zone type until it does —
+see the `GENERATORS` dispatch pattern's sticky decision in this repo's `AGENTS.md`. A module adding a
+new per-style recipe adds it to the same `GENERATORS` table; it does not need new World/Config plumbing.
 
-Two follow-on `cityStyle` ideas are tracked in `BACKLOG.md` rather than duplicated here: historic/
-landmark buildings for the German style (`UX-1`) and a `cityStyle`-aware vehicle mix (`UX-2`).
+**`world.cityEra`** (`'modern'` default, or `'historic'`; URL `?era=`, `FUNC-2`) is a second,
+independent axis crossed with `cityStyle` — modern buildings/traffic vs. a period look specific to
+whichever style is chosen (e.g. `american`+historic is the frontier era, `german`+historic is
+13th-15th century, `chinese`+historic is the ~1900s treaty-port colonial era). Unlike `cityStyle`,
+`?era=` is a small closed enum: anything other than the literal string `historic` resolves to
+`modern` (`Config.js`), rather than passing an unrecognized string through. It is threaded through
+`Config`/`World`/the menu/`main.js`/`persistence` the same way `cityStyle` is (same fields, same
+`saveMeta`/`continue` handling, same URL-override precedence) — see the menu's second "Era" selector
+alongside "Architecture" (`src/modules/menu/index.js`'s `ERAS` array).
+
+Consumers dispatch on `cityStyle`+`cityEra` together via one flat `'<cityStyle>-historic'` string
+(built once by the caller, e.g. `src/modules/buildings/index.js`'s `applyRecipe()` and
+`src/modules/traffic/TrafficSim.js`'s `_pickType()`) rather than a nested `{ [style]: { [era]: … } }`
+table — this needed no shape change to `GENERATORS` or `STYLE_VEHICLE_WEIGHTS`, just a new key and one
+extra fallback step in the lookup that already existed (try `'<style>-historic'`, then `'<style>'`,
+then `'american'`/the flat per-id weight — see `generate()` in `generators.js` and `typeTable()` in
+`TrafficSim.js`). A style/era combination with no dedicated recipe for a given zone type or vehicle id
+quietly renders/spawns as that style's modern default rather than erroring — the same
+incremental-rollout shape `cityStyle` itself uses.
+
+Only **`chinese`+`historic`** has dedicated content so far (`FUNC-2`'s proof slice, chosen because it
+keeps motor vehicles and so needed only a fleet-mix swap, not a new movement model): `res-low`/
+`res-high` building recipes (`houseChineseHistoric`/`apartmentChineseHistoric` in `generators.js` —
+brick masonry, a stone shikumen entrance, green shutters, shallow hip tile roofs, no AC/glass/point
+towers) and a vehicle mix of rickshaws (a new `kind:'rickshaw'` body, `VehicleModels.js`) plus a heavy
+`sedan` share, with SUVs/vans/trucks/buses/scooters zeroed out as anachronistic for the era. The other
+five `(style, era)` pairs, `com-low`/`com-high` for `chinese`+`historic`, and any roads/zoning/services
+historic pass, are open scope — see `BACKLOG.md` `FUNC-2` for exactly what's built vs. remaining.
+
+Two more `cityStyle`-adjacent ideas are tracked in `BACKLOG.md` rather than duplicated here: historic/
+landmark buildings for the German style (`UX-1`) and a `cityStyle`-aware vehicle mix (`UX-2`, shipped).
 
 **The screen is skipped whenever the URL pins the world** — any of `?demo=`, `?showcase=` or `?headless=`
 present — so every screenshot, showcase and check URL in §7 keeps working unchanged. `?menu=1` forces it on,
@@ -186,7 +217,9 @@ incrementing id; lot ids are re-minted by every zoning rebuild). This only works
 (see the load order documented in `persistence/index.js`).
 
 Save format (localStorage key `fable.save.v1`, versioned):
-`{ version, savedAt, meta:{ seed, cityName, cityStyle, population }, roads, zones, buildings, simulation }`.
+`{ version, savedAt, meta:{ seed, cityName, cityStyle, cityEra, population }, roads, zones, buildings, simulation }`.
+`meta.cityEra` (`FUNC-2`) is read with `|| 'modern'` everywhere so a pre-`FUNC-2` save (which has no
+such field) is treated as the `'modern'` era its buildings actually were — no version bump needed.
 A version mismatch or corrupt entry is treated as "no save" — it must never block booting into a fresh
 city (§5b's `new`/`demo` modes are unaffected either way). The start screen offers a third `continue`
 mode when a save exists (`showStartScreen(ctx, { saveMeta })`); the player can also save at any time

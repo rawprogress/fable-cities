@@ -6,7 +6,7 @@
  * by the time the registry gets here the screen has already been shown and dismissed.
  *
  * Contract (called by core):
- *   showStartScreen(ctx) -> Promise<{ mode:'new'|'demo', seed:number, cityName:string, quality?:string, cityStyle?:string }>
+ *   showStartScreen(ctx) -> Promise<{ mode:'new'|'demo', seed:number, cityName:string, quality?:string, cityStyle?:string, cityEra?:string }>
  *   setProgress(fraction, text)   optional, mirrors the core loading bar
  *   hide()
  *
@@ -38,6 +38,14 @@ const STYLES = [
   ['american', 'American', 'Shingle & hip roofs, attached garages, wide lawns.'],
   ['german', 'German', 'Steep tiled roofs, rendered facades, shuttered windows.'],
   ['chinese', 'Chinese', 'Point towers, tiled podiums, glass-curtain shafts.'],
+];
+// Second, independent axis (FUNC-2): modern vs a period look specific to the chosen style. Only
+// chinese+historic has a dedicated recipe so far (colonial-era treaty-port) — every other
+// style/era combination falls back to that style's modern buildings (see generators.js's
+// generate() doc comment), the same incremental-rollout shape STYLES already uses.
+const ERAS = [
+  ['modern', 'Modern', 'Present-day buildings and traffic.'],
+  ['historic', 'Historic', 'A period look for the chosen style, where one exists yet.'],
 ];
 
 let root = null;
@@ -74,13 +82,14 @@ export function showStartScreen(ctx, opts = {}) {
   const restored = readStore();
   const currentQuality = config.quality || 'high';
   const currentStyle = STYLES.some(([id]) => id === config.cityStyle) ? config.cityStyle : 'american';
+  const currentEra = ERAS.some(([id]) => id === config.cityEra) ? config.cityEra : 'modern';
   const seed0 = clampSeed(restored && Number.isFinite(restored.seed) ? restored.seed : config.seed);
   const name0 = (restored && restored.cityName) || '';
 
   root = document.createElement('div');
   root.className = 'fm-root';
   root.dataset.phase = 'choose';
-  root.innerHTML = markup(seed0, suggestName(seed0), name0, currentQuality, currentStyle, saveMeta);
+  root.innerHTML = markup(seed0, suggestName(seed0), name0, currentQuality, currentStyle, currentEra, saveMeta);
   document.body.appendChild(root);
 
   const $ = (sel) => root.querySelector(sel);
@@ -95,6 +104,7 @@ export function showStartScreen(ctx, opts = {}) {
     seedTag: $('#fm-seed-tag'),
     qnote: $('#fm-qnote'),
     stylenote: $('#fm-stylenote'),
+    eranote: $('#fm-eranote'),
     newBtn: $('#fm-new'),
     demoBtn: $('#fm-demo'),
     continueBtn: $('#fm-continue'),
@@ -176,6 +186,16 @@ export function showStartScreen(ctx, opts = {}) {
     on(input, 'change', () => setStyleNote(input.value));
   }
 
+  // ---- historic era (FUNC-2) ----------------------------------------------------------------
+  const setEraNote = (e) => {
+    const row = ERAS.find((r) => r[0] === e);
+    if (els.eranote) els.eranote.textContent = row ? row[2] : '';
+  };
+  setEraNote(currentEra);
+  for (const input of root.querySelectorAll('input[name="fm-era"]')) {
+    on(input, 'change', () => setEraNote(input.value));
+  }
+
   // ---- choices ----------------------------------------------------------------------------
   const wasPaused = world.time.paused;
   const choose = (mode) => {
@@ -190,10 +210,12 @@ export function showStartScreen(ctx, opts = {}) {
       : (els.nameInput.value || els.nameInput.placeholder || 'New Fable').trim().slice(0, 28);
     const styleInput = root.querySelector('input[name="fm-style"]:checked');
     const cityStyle = continuing ? (saveMeta.cityStyle || currentStyle) : (styleInput ? styleInput.value : currentStyle);
+    const eraInput = root.querySelector('input[name="fm-era"]:checked');
+    const cityEra = continuing ? (saveMeta.cityEra || currentEra) : (eraInput ? eraInput.value : currentEra);
     world.time.paused = wasPaused;
     if (preview) { setTimeout(hide, 60); }
     else { enterLoading(mode, seed, cityName); watchCoreProgress(events); }
-    const choice = { mode, seed, cityName, quality: currentQuality, cityStyle };
+    const choice = { mode, seed, cityName, quality: currentQuality, cityStyle, cityEra };
     if (resolveChoice) { const r = resolveChoice; resolveChoice = null; r(choice); }
   };
   on(els.newBtn, 'click', () => choose('new'));
@@ -424,7 +446,7 @@ function writeStore(obj) {
 
 // ------------------------------------------------------------------------------------------ view
 
-function markup(seed, suggested, cityName, quality, style, saveMeta) {
+function markup(seed, suggested, cityName, quality, style, era, saveMeta) {
   const arrow = '<svg class="fm-choice__go" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h13M12 5l7 7-7 7"/></svg>';
   const q = QUALITIES.map(([id, label]) => `
         <input type="radio" name="fm-quality" id="fm-q-${id}" value="${id}"${id === quality ? ' checked' : ''}>
@@ -432,6 +454,9 @@ function markup(seed, suggested, cityName, quality, style, saveMeta) {
   const st = STYLES.map(([id, label]) => `
         <input type="radio" name="fm-style" id="fm-s-${id}" value="${id}"${id === style ? ' checked' : ''}>
         <label for="fm-s-${id}">${label}</label>`).join('');
+  const er = ERAS.map(([id, label]) => `
+        <input type="radio" name="fm-era" id="fm-e-${id}" value="${id}"${id === era ? ' checked' : ''}>
+        <label for="fm-e-${id}">${label}</label>`).join('');
   const continueChoice = saveMeta ? `
           <button class="fm-choice fm-choice--primary" id="fm-continue" type="button">
             <span class="fm-choice__thumb">
@@ -506,6 +531,12 @@ function markup(seed, suggested, cityName, quality, style, saveMeta) {
           <legend class="fm-legend">Architecture</legend>
           <div class="fm-seg" style="grid-template-columns:repeat(2,1fr)">${st}</div>
           <p class="fm-qnote" id="fm-stylenote"></p>
+        </fieldset>
+
+        <fieldset class="fm-quality">
+          <legend class="fm-legend">Era</legend>
+          <div class="fm-seg" style="grid-template-columns:repeat(2,1fr)">${er}</div>
+          <p class="fm-qnote" id="fm-eranote"></p>
         </fieldset>
 
         <div class="fm-choices">${continueChoice}

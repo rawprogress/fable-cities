@@ -8,6 +8,12 @@
  *   ?style=german  american | german | chinese architectural style for procedural buildings, or any
  *                  other string — GENERATORS (buildings module) falls back to the American recipe
  *                  table per zone type for anything it doesn't recognize (default american)
+ *   ?era=historic  modern | historic — a second, independent axis crossed with ?style= (see
+ *                  ARCHITECTURE.md §5b): 'historic' asks the buildings module for a period look
+ *                  specific to the chosen style (e.g. style=chinese&era=historic is the ~1900s
+ *                  treaty-port colonial slice) instead of the modern default. Any other string
+ *                  falls back to 'modern' — this is a small, closed enum, not a free-form value
+ *                  like ?style= (default modern)
  *   ?paused=1      start with simulation paused
  *   ?focus=a,b     only load the listed modules (for isolated development)
  *   ?weather=clear clear | cloudy | rain | fog | snow
@@ -38,6 +44,11 @@ export class Config {
     // (and any future style) could never reach world.cityStyle via the URL — only the start-screen
     // menu path (src/main.js's choice.cityStyle) bypassed it. Fixed as part of FUNC-1.
     this.cityStyle = p.get('style') || 'american';
+    // Unlike cityStyle, this is a small closed enum (see GENERATORS' '<style>-historic' dispatch
+    // key in generators.js) — an unrecognized value falls back to 'modern' rather than passing
+    // through, since there is no fallback-by-unrecognized-string mechanism for era the way there
+    // is for style.
+    this.cityEra = p.get('era') === 'historic' ? 'historic' : 'modern';
     this.paused = p.get('paused') === '1';
     this.focus = p.get('focus') ? p.get('focus').split(',').map((s) => s.trim()).filter(Boolean) : null;
     this.weather = p.get('weather') || 'clear';

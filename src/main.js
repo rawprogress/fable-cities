@@ -77,6 +77,8 @@ async function boot() {
             }
             if (saved.meta.cityName) world.economy.cityName = saved.meta.cityName;
             if (saved.meta.cityStyle) { config.cityStyle = saved.meta.cityStyle; world.cityStyle = saved.meta.cityStyle; }
+            config.cityEra = saved.meta.cityEra || 'modern'; // absent in a pre-FUNC-2 save — the era its buildings actually were
+            world.cityEra = config.cityEra;
             config.demo = false;
             ctx.pendingLoad = saved;
           } else {
@@ -92,6 +94,7 @@ async function boot() {
           }
           if (choice.cityName) world.economy.cityName = choice.cityName;
           if (choice.cityStyle) { config.cityStyle = choice.cityStyle; world.cityStyle = choice.cityStyle; }
+          if (choice.cityEra) { config.cityEra = choice.cityEra; world.cityEra = choice.cityEra; }
           config.demo = choice.mode === 'demo';
         }
         ctx.startChoice = choice;

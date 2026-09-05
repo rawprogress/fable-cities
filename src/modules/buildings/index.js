@@ -195,7 +195,14 @@ function groundFor(b) {
 
 function applyRecipe(e) {
   const b = e.b;
-  const r = generate(b, e.lot, makeRng(hash2(b.seed | 0, b.level)), { ground: groundFor(b) }, ctxRef.world.cityStyle);
+  // world.cityEra (FUNC-2) is a second axis crossed with cityStyle: generate()'s style-keyed
+  // GENERATORS table lookup accepts a flat '<cityStyle>-historic' key with its own fallback chain
+  // (see generators.js's generate() doc comment) — build that key here rather than teaching
+  // generate() a second parameter, so a style/era combo with no dedicated recipe still resolves
+  // through the exact same single-string lookup as every other cityStyle value.
+  const world = ctxRef.world;
+  const styleKey = world.cityEra === 'historic' ? `${world.cityStyle}-historic` : world.cityStyle;
+  const r = generate(b, e.lot, makeRng(hash2(b.seed | 0, b.level)), { ground: groundFor(b) }, styleKey);
   e.recipe = r;
   b.height = Math.round(r.height * 100) / 100;
   b.floors = r.floors;

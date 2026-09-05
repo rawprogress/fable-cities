@@ -122,18 +122,30 @@ export const VEHICLE_SPECS = {
     id: 'scooter', kind: 'bike', len: 1.90, wid: 0.64, fo: 0.42, ro: 0.42, wheelR: 0.27, wheelW: 0.075,
     weight: 0.10, vmax: 0.85,
   },
+  // FUNC-2 (chinese-historic proof slice): the era's non-motorized share — a pedicab (cycle
+  // rickshaw), the fleet's second new body kind after scooter's. A flat baseline `weight` of 0
+  // means it never appears outside a style/era that explicitly asks for it via
+  // STYLE_VEHICLE_WEIGHTS below (unlike scooter, which keeps a small ambient share everywhere).
+  rickshaw: {
+    id: 'rickshaw', kind: 'rickshaw', len: 2.55, wid: 1.05, fo: 0.55, ro: 0.55, wheelR: 0.34, wheelW: 0.09,
+    weight: 0, vmax: 0.45,
+  },
 };
 
 export const VEHICLE_IDS = Object.keys(VEHICLE_SPECS);
 
 /**
- * cityStyle-keyed traffic-mix overrides. A style entry lists the ids it wants to re-weight; any id
- * it omits falls back to that id's flat VEHICLE_SPECS[id].weight, and a style with no entry here
- * falls back to the flat table entirely — the same incremental-rollout shape as the GENERATORS
- * dispatch pattern in src/modules/buildings/generators.js (see this repo's AGENTS.md).
- * TrafficSim.js's typeTable() is keyed by world.cityStyle and consults this table. A future style
- * should add its own entry here rather than inventing a parallel mechanism (as this repo's
- * FUNC-1/UX-2 both independently did before being merged into this one shared table).
+ * cityStyle-keyed traffic-mix overrides, also the cityEra dispatch point (FUNC-2). A style entry
+ * lists the ids it wants to re-weight; any id it omits falls back to that id's flat
+ * VEHICLE_SPECS[id].weight, and a key with no entry here falls back to the flat table entirely —
+ * the same incremental-rollout shape as the GENERATORS dispatch pattern in
+ * src/modules/buildings/generators.js (see this repo's AGENTS.md). world.cityEra === 'historic'
+ * keys use the same flat '<cityStyle>-historic' string generators.js's generate() uses (e.g.
+ * 'chinese-historic'), not a second lookup dimension, so this table needs no shape change to grow
+ * a per-era entry — only a new key. TrafficSim.js's typeTable() builds that key from
+ * world.cityStyle/world.cityEra and consults this table. A future style or era should add its own
+ * entry here rather than inventing a parallel mechanism (as this repo's FUNC-1/UX-2 both
+ * independently did before being merged into this one shared table).
  */
 export const STYLE_VEHICLE_WEIGHTS = {
   // FUNC-1: a Chinese street reads as dominated by scooters/e-bikes, not a car-model swap.
@@ -143,6 +155,17 @@ export const STYLE_VEHICLE_WEIGHTS = {
   // delivery vans/trucks stay non-zero — both are ordinary in a German city. `scooter` is
   // deliberately unlisted, so a German city keeps the flat baseline two-wheeler share.
   german: { sedan: 0.30, hatchback: 0.38, suv: 0.08, van: 0.13, truck: 0.08, bus: 0.03 },
+  // FUNC-2 (chinese-historic proof slice): ~1900s treaty-port Shanghai kept early automobiles and
+  // rickshaws — the backlog item's reason this pair was cheapest to prove the era mechanism with,
+  // since (unlike German 1200s-1400s or the American frontier era, which need no-motor-vehicles-at-
+  // all traffic) it stays a fleet-mix swap rather than a new movement model. Reuses the existing
+  // 'sedan' body (already a plain 4-door box, not styled to any particular decade) for "early
+  // automobile" rather than modelling a bespoke vintage car — left as documented remaining scope in
+  // BACKLOG.md FUNC-2, the same way this slice's own `rickshaw` addition mirrors FUNC-1's `scooter`.
+  // No SUVs, vans, trucks, buses or scooters — all anachronistic for this era/place — so those ids
+  // are zeroed rather than merely left unlisted (an unlisted id here would fall back to its flat
+  // VEHICLE_SPECS[id].weight, which is what makes zeroing them out necessary).
+  'chinese-historic': { rickshaw: 0.55, sedan: 0.45, hatchback: 0, suv: 0, van: 0, truck: 0, bus: 0, scooter: 0 },
 };
 
 /** Wheel z positions (axle centres). */
@@ -626,6 +649,46 @@ function scooterShell(b, spec, res, M, lod) {
   void res; void M;
 }
 
+// ---------------------------------------------------------------- rickshaw (cycle-rickshaw / pedicab)
+// FUNC-2 (chinese-historic proof slice): the era's non-motorized fleet share, and the fleet's
+// second non-car/box/truck/bus body kind after scooter (FUNC-1) — built the same way and for the
+// same reason (plain boxes, no loft machinery needed for a silhouette this simple). Modelled as a
+// pedicab (front steering position, twin rear wheels supporting an open passenger bench under a
+// fold-back canopy) rather than a hand-pulled cart, so it still maps onto the shared front/rear
+// axle + wheel-placement code in Renderer.js the same way every other vehicle kind does — no
+// engine cowling, no headlamp beam, just a lantern front and rear.
+function rickshawShell(b, spec, res, M, lod) {
+  const detail = lod === 0;
+  const axles = axlesOf(spec);
+  const hw = spec.wid * 0.5;
+  const hz = spec.len * 0.5;
+  const deckY = spec.wheelR * 0.5;
+  const frontZ = axles[0].z, rearZ = axles[1].z;
+  const CANOPY = { color: lin(0x2a3f2e), metal: 0.0, rough: 0.85 };  // faded canvas hood
+  const WICKER = { color: lin(0x6b4a2a), metal: 0.0, rough: 0.90 };  // timber/wicker bench body
+  // steering column — a slim single-track nose, not a car-width front end
+  b.box(0, deckY + 0.10, hz - 0.10, hw * 0.16, 0.55, 0.10, TRIM);
+  b.box(0, deckY + 0.55, hz - 0.14, hw * 0.85, 0.05, 0.05, TRIM);                          // handlebar
+  // open passenger bench over the rear wheels
+  b.box(0, deckY + 0.50, rearZ * 0.55, hw * 1.05, 0.55, spec.len * 0.42, WICKER);
+  b.box(0, deckY + 0.86, rearZ * 0.55, hw * 1.00, 0.10, spec.len * 0.40, WICKER);          // seat back
+  if (detail) { // fold-back canopy hood — the single most recognisable silhouette cue
+    b.box(0, deckY + 1.20, rearZ * 0.30, hw * 1.10, 0.05, spec.len * 0.30, CANOPY);
+    for (const s of [-1, 1]) b.box(s * hw * 0.95, deckY + 1.00, rearZ * 0.55, 0.04, 0.50, 0.04, TRIM); // hood ribs
+  }
+  b.box(0, deckY + 0.30, hz - 0.05, hw * 0.28, 0.09, 0.06, (f) => (f === 4 ? LAMP_F : TRIM));   // front lantern (dim, not a beam)
+  b.box(0, deckY + 0.20, -hz + 0.12, hw * 0.50, 0.09, 0.06, (f) => (f === 5 ? LAMP_R : TRIM));  // rear lantern
+  b.box(0, spec.wheelR * 1.45, frontZ, hw * 0.85, 0.05, spec.wheelR * 1.05, TRIM);          // front fender
+  b.box(0, spec.wheelR * 1.60, rearZ, hw * 1.15, 0.05, spec.wheelR * 1.10, TRIM);           // rear fender
+  if (detail) {
+    const DRIVER_SHIRT = { color: lin(0x8c3a35), metal: 0, rough: 0.85 };
+    b.box(0, deckY + 1.00, hz - 0.32, hw * 0.55, 0.55, 0.34, DRIVER_SHIRT);                 // driver, pedaling position
+  } else {
+    bakeWheels(b, spec, axles);
+  }
+  void res; void M;
+}
+
 // ---------------------------------------------------------------- bus
 
 function busShell(b, spec, res, M, lod) {
@@ -742,6 +805,8 @@ export function buildVehicleGeometry(id, lod = 0) {
     truckShell(b, spec, res, M, lod);
   } else if (spec.kind === 'bike') {
     scooterShell(b, spec, res, M, lod);
+  } else if (spec.kind === 'rickshaw') {
+    rickshawShell(b, spec, res, M, lod);
   } else {
     busShell(b, spec, res, M + 2, lod);
   }

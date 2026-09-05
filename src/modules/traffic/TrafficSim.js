@@ -30,15 +30,17 @@ function idmAccel(v, v0, gap, dv, aMax) {
   return aMax * (free - inter);
 }
 
-// cityStyle-keyed traffic mix: one memoized table per world.cityStyle rather than a single
-// module-level constant, so a Chinese city's spawn weights (heavier two-wheeler share) and a
-// German one's (more hatchbacks/wagons, fewer pickups/large SUVs) both differ from the American
-// default. STYLE_VEHICLE_WEIGHTS (VehicleModels.js) is the single shared table — a style with no
-// entry there falls back to every id's flat VEHICLE_SPECS[id].weight, exactly the previous
-// style-agnostic behaviour, and unlisted styles all share one 'default' cache entry.
+// cityStyle-keyed (and, since FUNC-2, cityEra-keyed) traffic mix: one memoized table per key
+// rather than a single module-level constant, so a Chinese city's spawn weights (heavier
+// two-wheeler share) and a German one's (more hatchbacks/wagons, fewer pickups/large SUVs) both
+// differ from the American default, and a chinese-historic city's differ again (rickshaws + a
+// heavier plain-sedan share, no motor vehicles that didn't exist yet). STYLE_VEHICLE_WEIGHTS
+// (VehicleModels.js) is the single shared table, keyed by cityStyle or '<cityStyle>-historic' —
+// a key with no entry there falls back to every id's flat VEHICLE_SPECS[id].weight, exactly the
+// previous style-agnostic behaviour, and unlisted keys all share one 'default' cache entry.
 const TYPE_TABLES = new Map();
-function typeTable(cityStyle) {
-  const key = cityStyle && STYLE_VEHICLE_WEIGHTS[cityStyle] ? cityStyle : 'default';
+function typeTable(styleKey) {
+  const key = styleKey && STYLE_VEHICLE_WEIGHTS[styleKey] ? styleKey : 'default';
   let tbl = TYPE_TABLES.get(key);
   if (tbl) return tbl;
   const overrides = STYLE_VEHICLE_WEIGHTS[key];
@@ -146,7 +148,11 @@ export class TrafficSim {
 
   // ------------------------------------------------------------------ spawning
   _pickType() {
-    const tbl = typeTable(this.world && this.world.cityStyle);
+    // world.cityEra (FUNC-2): same flat '<cityStyle>-historic' key generators.js's generate() uses
+    // for GENERATORS, so STYLE_VEHICLE_WEIGHTS needs no shape change to grow a per-era entry.
+    const world = this.world;
+    const styleKey = world && world.cityEra === 'historic' ? `${world.cityStyle}-historic` : world && world.cityStyle;
+    const tbl = typeTable(styleKey);
     const r = this.rng() * tbl.total;
     for (const t of tbl) if (r <= t.cum) return t.id;
     return tbl[0].id;
