@@ -102,6 +102,50 @@ while, especially right now.
 
 ## Recent context
 
+### 2026-09-05 (PAUSED — mid-merge, waiting on a concurrent session's uncommitted work)
+**Session paused here at Erik's request** (needed to prioritize another
+session). Picking this back up: re-read this entry, then just check
+`git status` in the main checkout — if `BACKLOG.md` is clean, do the merge
+below now; if it's still dirty, keep waiting rather than forcing past it.
+
+**What's done:** `CitySphere` v0.10.0 fresh-start snapshot already pushed
+and verified on GitHub (`https://github.com/ehjerpe447/CitySphere`, single
+root commit, tag `v0.10.0`) — see the "CitySphere v0.10.0" entry below for
+full detail. That part of the work is complete and live; nothing more to do
+there.
+
+**What's blocked:** the *documentation* of that decision (`AGENTS.md`
+sticky decision, `BACKLOG.md`'s `INFRA-1` marked `[~]`, this file's own
+summary/pitfalls updates) is committed on branch `worktree-citysphere-decision`
+(worktree at `.claude/worktrees/citysphere-decision` if still present) but
+**not yet merged into `main`**. Merging it requires touching `BACKLOG.md`,
+which currently has **uncommitted changes from a concurrent session** in
+this shared checkout — a naming-research effort (`INFRA-10`) that produced
+three finalist names (`Urbanheim`, `Critloop`, `Blindscore`, none of them
+`CitySphere`) and left the final pick to Erik. `git stash` on that file was
+blocked (correctly) to protect their in-progress work, so this session
+stopped and asked rather than forcing past it. Erik's instruction: **wait
+for that session to finish, then merge.**
+
+**To resume, once `BACKLOG.md` is clean (committed by the other session):**
+1. Merge `worktree-citysphere-decision` into `main` (`git merge --no-ff`).
+2. **Reconcile `BACKLOG.md`'s `INFRA-1` entry by hand** rather than trusting
+   an automatic merge — the two branches tell genuinely different stories
+   about naming status (this branch says "CitySphere chosen, snapshot
+   pushed"; the other says "not yet decided, three finalists, blocked on
+   `INFRA-10`") and both are true simultaneously: Erik picked `CitySphere`
+   directly in conversation for an immediate snapshot while separately
+   saying "naming work is ongoing" — which anticipates exactly this other,
+   still-open research thread. The merged text should say both things
+   honestly, not silently pick one narrative. Keep the other session's
+   `INFRA-10` item intact.
+3. Run the full gate (`lint`/`test:unit`/`build`/`test:e2e`) on the merged
+   tree before considering it done.
+4. Clean up `.claude/worktrees/citysphere-decision` and its branch.
+5. Report back to Erik, including the `INFRA-10`/`CitySphere` naming
+   tension — that's still his call to reconcile, not something to resolve
+   silently in the backlog text.
+
 ### 2026-09-05 (E2E test tier shipped — TEST-2)
 Asked to execute `TEST-2`. Read `tools/check.mjs` first: it's a single-URL
 Puppeteer smoke check that needs a dev server already running at the target
