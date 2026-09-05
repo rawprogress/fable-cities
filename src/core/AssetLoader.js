@@ -26,13 +26,27 @@ export class AssetLoader {
   }
 
   /**
+   * Cache a loader Promise under `key`, evicting it on rejection so a later
+   * request for the same key retries the load instead of replaying the
+   * cached failure.
+   */
+  _cached(key, factory) {
+    if (this.cache.has(key)) return this.cache.get(key);
+    const p = factory().catch((err) => {
+      this.cache.delete(key);
+      throw err;
+    });
+    this.cache.set(key, p);
+    return p;
+  }
+
+  /**
    * @param {string} url
    * @param {{srgb?:boolean, repeat?:[number,number]|number, anisotropy?:number, flipY?:boolean, wrap?:THREE.Wrapping}} opts
    */
   loadTexture(url, opts = {}) {
     const key = 'tex:' + url + JSON.stringify(opts);
-    if (this.cache.has(key)) return this.cache.get(key);
-    const p = new Promise((resolve, reject) => {
+    return this._cached(key, () => new Promise((resolve, reject) => {
       this.textureLoader.load(url, (tex) => {
         tex.colorSpace = opts.srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace;
         tex.wrapS = tex.wrapT = opts.wrap ?? THREE.RepeatWrapping;
@@ -45,9 +59,7 @@ export class AssetLoader {
         tex.needsUpdate = true;
         resolve(tex);
       }, undefined, reject);
-    });
-    this.cache.set(key, p);
-    return p;
+    }));
   }
 
   /**
@@ -65,23 +77,17 @@ export class AssetLoader {
 
   loadGLTF(url) {
     const key = 'gltf:' + url;
-    if (this.cache.has(key)) return this.cache.get(key);
-    const p = new Promise((resolve, reject) => this.gltfLoader.load(url, resolve, undefined, reject));
-    this.cache.set(key, p);
-    return p;
+    return this._cached(key, () => new Promise((resolve, reject) => this.gltfLoader.load(url, resolve, undefined, reject)));
   }
 
   /** Load an equirectangular HDR/EXR. Returns the raw texture (mapping set to equirect). */
   loadHDR(url) {
     const key = 'hdr:' + url;
-    if (this.cache.has(key)) return this.cache.get(key);
     const loader = url.toLowerCase().endsWith('.exr') ? this.exrLoader : this.hdrLoader;
-    const p = new Promise((resolve, reject) => loader.load(url, (tex) => {
+    return this._cached(key, () => new Promise((resolve, reject) => loader.load(url, (tex) => {
       tex.mapping = THREE.EquirectangularReflectionMapping;
       resolve(tex);
-    }, undefined, reject));
-    this.cache.set(key, p);
-    return p;
+    }, undefined, reject)));
   }
 
   /** Build a PMREM environment map from an equirect texture or a scene. */
