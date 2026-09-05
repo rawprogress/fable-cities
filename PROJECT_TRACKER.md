@@ -32,8 +32,9 @@ See `AGENTS.md` §Pre-flight — today's real gate is `npm run build` +
 
 ## Open backlog (summary)
 
-17 open items, nothing in progress. Full detail and IDs in `BACKLOG.md` —
-this summary was last refreshed 2026-09-04 after all 7 QA-review bugs plus
+16 open items (`UX-1` shipped 2026-09-05), nothing in progress. Full detail
+and IDs in `BACKLOG.md` — this summary was last refreshed 2026-09-04 after
+all 7 QA-review bugs plus
 `SEC-1` shipped in one parallel-agent pass (see Recent context below);
 re-check the actual counts there before trusting this paragraph if it's
 been a while.
@@ -63,6 +64,57 @@ been a while.
   remote situation.
 
 ## Recent context
+
+### 2026-09-05 (UX-1 shipped — German landmark buildings)
+Added `cityStyle`-aware historic landmarks for German cities, per `UX-1`.
+`src/demo/Landmarks.js` gained two new generator functions and a branch in
+`buildLandmarks()`'s switch on `ctx.world.cityStyle === 'german'`:
+- `rathaus()` replaces `townHall()` for the `'townhall'` landmark: a
+  rendered civic hall with a crow-stepped gable facade (three stacked,
+  narrowing tiers) flanking a central square clock tower under a steep
+  4-sided pyramidal spire (a `cyl(..., 4, ...)` rotated 45° to sit flush on
+  the square tower) — replacing the American recipe's neoclassical
+  colonnade/pediment/dome.
+- `germanChurch()` replaces `cathedral()` for the `'cathedral'` landmark: a
+  deep clinker-brick (Backstein) nave and buttresses with a single tall,
+  narrow tower and a noticeably steeper/more slender spire than
+  `cathedral()`'s, twin lancet windows replacing the round rose window.
+Both reuse the existing `box()`/`gable()`/`cyl()`/`at()` construction
+pattern from `townHall()`/`cathedral()` — no new geometry helpers needed.
+Palette (`GERMAN_RENDER_TINTS`, `GERMAN_ROOF_TINTS`, `GERMAN_BRICK_TINTS`,
+`TIMBER_FRAME`) duplicated into `Landmarks.js` from the values already
+established in `src/modules/buildings/generators.js`, per that task's
+explicit instruction to keep the change surgical (no cross-file export
+added). Only `src/demo/Landmarks.js` touched.
+
+**Worktree base-ref bug caught and fixed before starting.** The assigned
+worktree had been branched from the stale `origin/main` (a single-commit
+fork point, `INFRA-1`'s known issue — see `AGENTS.md` §Ways of working),
+not local `main`, and was 45 commits behind — missing all six German
+`GENERATORS` recipes (`generators.js` was 1088 lines vs. local `main`'s
+1751). Fast-forwarded the worktree branch onto local `main`
+(`git merge main --ff-only`, safe since the worktree branch had zero
+unique commits) before writing any code. Worth normalizing
+`EnterWorktree`'s default base ref or `worktree.baseRef` for this repo so
+future sessions don't hit this silently.
+
+Verified: `npm run build` clean; `tools/check.mjs` exit 0 with 0 console
+errors for both `?style=german` and the default (unstyled/American) URL.
+Visual verification via `tools/shot.mjs` (screenshots in `.gitignore`d
+`shots/`, not committed) — both new landmarks read as distinctly
+German/Central-European silhouettes next to the same-family American
+originals; see the shipped commit message and `BACKLOG.md`'s `UX-1` entry
+for full detail. One rendering quirk worth knowing for next time: the
+existing `gfx.facade('stone', seed)` civic-building texture renders
+noticeably darker/warmer-brown than its raw tint value would suggest under
+indirect/shadowed lighting — confirmed this is pre-existing behavior
+shared by the untouched American `townHall()`, not something the German
+recipe introduced, by sampling the merged mesh's vertex colors directly
+and comparing an American-style shot at the same camera angle/time.
+
+Not done, flagged as a possible follow-up rather than in scope here: a
+dedicated Marktplatz/plaza landmark (no such landmark type exists in
+`g.LANDMARK` today — `UX-1` covers the two the map already had).
 
 ### 2026-09-04 (BUG-1 through BUG-7 + SEC-1 shipped — 8 parallel background agents)
 Executed the full QA-review bug/security punch list in one pass: 8 fixes

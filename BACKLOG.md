@@ -36,9 +36,9 @@ IDs are stable — never renumber or reuse.
 
 ## 🎨 UI/UX
 
-- [ ] **UX-1** — **Historic/landmark buildings for the German city style.**
+- [x] **UX-1** — **Historic/landmark buildings for the German city style.**
   _Plain English: a real German city reads as German partly through a handful of specific historic buildings (a Rathaus, a church, a Marktplatz), not only through repeated procedural variety — right now every German-style building is anonymous background stock._
-  `src/demo/Landmarks.js` already places one-off hero buildings for the demo city; a `cityStyle`-aware pass there (or an equivalent for a player-built `new` city) is the natural next step once the per-zone `GENERATORS.german` recipes cover more zone types. See `ARCHITECTURE.md`'s `world.cityStyle` section for the fuller note. **Effort:** unknown. **Priority:** P3. **Source:** Erik, 2026-09-04.
+  `src/demo/Landmarks.js` already places one-off hero buildings for the demo city; a `cityStyle`-aware pass there (or an equivalent for a player-built `new` city) is the natural next step once the per-zone `GENERATORS.german` recipes cover more zone types. See `ARCHITECTURE.md`'s `world.cityStyle` section for the fuller note. **Shipped:** 2026-09-04 — added `rathaus()` (crow-stepped gable facade + central clock tower under a steep pyramidal spire) and `germanChurch()` (Backstein brick-Gothic nave + single steep slender spire, replacing the rose window with lancets) to `Landmarks.js`, dispatched in `buildLandmarks()`'s switch on `ctx.world.cityStyle === 'german'` for the `'townhall'`/`'cathedral'` landmark kinds. Reuses the `GERMAN_RENDER_TINTS`/`GERMAN_ROOF_TINTS`/`GERMAN_BRICK_TINTS`/`TIMBER_FRAME` palette (duplicated from `generators.js` into `Landmarks.js` per that file's own convention). Marktplatz (a dedicated plaza/square landmark) is not part of this item's scope — no such landmark type exists in `g.LANDMARK` today; flag as a possible follow-up if wanted. **Priority:** P3. **Source:** Erik, 2026-09-04.
 
 - [ ] **UX-2** — **German-appropriate vehicle mix.**
   _Plain English: traffic doesn't know about `cityStyle` yet, so a German city is still driven by the same American-leaning fleet of cars as everywhere else._
