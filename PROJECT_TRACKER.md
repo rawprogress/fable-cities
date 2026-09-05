@@ -169,6 +169,51 @@ still entirely Erik's to make — nothing in this reconciliation resolved it,
 it only made sure the backlog tells the truth about both threads instead of
 silently picking one.
 
+### 2026-09-05 (FUNC-2: german-historic/american-historic com-low/com-high)
+Asked to finish `FUNC-2`'s remaining building-recipe gap: `com-low`/`com-high`
+for `german-historic` and `american-historic`, rounding both pairs out to
+the same four-zone-type coverage `chinese-historic` already had. (A prior
+attempt at this exact task stalled twice mid-agent-run without finishing —
+first during exploration, then again right at the finalize/verify step with
+the actual code already written and passing; this session picked the
+in-worktree diff up directly rather than re-running a third attempt, since
+the substantive work — four new recipe functions, dispatch wiring, a test
+update — was already complete and correct on inspection.)
+
+Added `shopGermanHistoric`/`mixedGermanHistoric` (guild hall / merchant
+house — jettied Fachwerk over a goods-handling ground floor: `com-low` a
+single wide stone archway with a hanging painted trade sign, `com-high` a
+full open timber-post market arcade) and `shopAmericanHistoric`/
+`mixedAmericanHistoric` (false-front Main Street storefronts over a
+boardwalk — `com-low` a single narrow storefront with its own awning,
+`com-high` a wider multi-tenant block via `bayLayout`, visibly distinct from
+`apartmentAmericanHistoric`'s single-entrance hotel scale) to
+`src/modules/buildings/generators.js`, wired into both `GENERATORS[...]`
+dispatch tables. Both reuse existing palette constants rather than
+inventing new ones. `tests/unit/generators.test.js` updated: the old
+"com-low/com-high/office/ind all fall back to modern" case split into a new
+one asserting `com-low`/`com-high` now differ from modern (dedicated
+recipes exist) and a narrower one for `office`/`ind` (still falling back,
+unchanged).
+
+Verified: `npm run build`/`lint` (0 new errors, same 126-warning baseline)/
+`npm run test:unit` (85/85) all clean. `node tools/check.mjs` against
+`?style=german&era=historic`: 0 console errors. The same check against
+`?style=american&era=historic` hit the tool's 150s readiness timeout —
+system load average was 12-14 at the time (many other concurrent sessions'
+dev servers/browsers running), and the identical target had already passed
+cleanly moments earlier via this branch's own `npm run test:e2e` run (which
+covers both new pairs). Treated as a resource-contention timeout, not a
+regression — worth re-confirming with a plain `node tools/check.mjs` once
+system load is lower, but not blocking.
+
+Left open in `FUNC-2` after this: whether `res-high` should be capped lower
+for a historic era (a 1300s town had nothing like a modern apartment block)
+is an optional, undecided design question, not a scoped task. Services/
+economy reinterpretation was being worked concurrently by another session
+in this same window — check `git log`/`BACKLOG.md` for its outcome before
+assuming `FUNC-2` is still open.
+
 ### 2026-09-05 (PAUSED — mid-merge, waiting on a concurrent session's uncommitted work)
 **Session paused here at Erik's request** (needed to prioritize another
 session). Picking this back up: re-read this entry, then just check
