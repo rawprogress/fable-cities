@@ -9,7 +9,9 @@
  * `init(ctx)` here only wires the in-game "save" affordance (Ctrl/Cmd+S); it does no loading itself.
  *
  * Save format (localStorage, versioned so a future shape change can't corrupt an old save):
- *   { version, savedAt, meta:{ seed, cityName, cityStyle, population }, roads, zones, buildings, simulation }
+ *   { version, savedAt, meta:{ seed, cityName, cityStyle, cityEra, population }, roads, zones, buildings, simulation }
+ * `meta.cityEra` (FUNC-2) is read with `|| 'modern'` everywhere so a pre-FUNC-2 save (which has no
+ * such field) is treated as the 'modern' era its buildings actually were — no version bump needed.
  * `roads`/`zones`/`buildings`/`simulation` are each exactly what that module's own `api.serialize()`
  * returned — this module never reaches into another module's internals, only its public API
  * (ARCHITECTURE.md §1-2, §5). A version mismatch (or a corrupt/missing entry) is treated as "no save"
@@ -86,6 +88,7 @@ export function readSaveMeta() {
   if (!data) return null;
   return {
     seed: data.meta.seed, cityName: data.meta.cityName, cityStyle: data.meta.cityStyle,
+    cityEra: data.meta.cityEra || 'modern', // absent in a pre-FUNC-2 save — 'modern' matches its actual buildings
     population: data.meta.population || 0, savedAt: data.savedAt || null,
   };
 }
@@ -111,6 +114,7 @@ export function saveCity(ctx) {
         seed: world.seed,
         cityName: world.economy.cityName || 'New Fable',
         cityStyle: world.cityStyle || 'american',
+        cityEra: world.cityEra || 'modern',
         population: world.economy.population || 0,
       },
       roads: roadsApi && typeof roadsApi.serialize === 'function' ? roadsApi.serialize() : null,
