@@ -131,6 +131,23 @@ export function createSettings(hud) {
   );
   hud.root.appendChild(el);
 
+  // ---- keyboard (focus trap) -----------------------------------------------------------------
+  const onKeydown = (e) => {
+    if (e.key !== 'Tab' || !el.classList.contains('is-open')) return;
+    const f = focusables();
+    if (!f.length) return;
+    const first = f[0], last = f[f.length - 1];
+    if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+    else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+  };
+  el.addEventListener('keydown', onKeydown);
+  disposers.push(() => el.removeEventListener('keydown', onKeydown));
+
+  function focusables() {
+    return Array.from(el.querySelectorAll('button, input, [href], select, textarea, [tabindex]:not([tabindex="-1"])'))
+      .filter((n) => !n.disabled && n.offsetParent !== null);
+  }
+
   function refreshToggles() { for (const [b, get] of toggleEls) setClass(b, 'is-on', !!get()); }
   function refresh() {
     if (!dragging) range.value = String(((world.time.hour % 24) + 24) % 24);
@@ -140,7 +157,12 @@ export function createSettings(hud) {
     refreshToggles();
     refreshPerf();
   }
-  function open() { tooltip.pin(null); tooltip.hide(true); el.classList.add('is-open'); hud.root.classList.add('settings-open'); hud.top.settingsBtn.classList.add('is-on'); refresh(); }
+  function open() {
+    tooltip.pin(null); tooltip.hide(true);
+    el.classList.add('is-open'); hud.root.classList.add('settings-open'); hud.top.settingsBtn.classList.add('is-on');
+    refresh();
+    setTimeout(() => closeBtn.focus({ preventScroll: true }), 0);
+  }
   function close() { el.classList.remove('is-open'); hud.root.classList.remove('settings-open'); hud.top.settingsBtn.classList.remove('is-on'); }
   function toggle() { el.classList.contains('is-open') ? close() : open(); }
 
