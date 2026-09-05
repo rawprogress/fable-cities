@@ -36,4 +36,16 @@ export default [
       'no-unused-vars': ['warn', { argsIgnorePattern: '^_', varsIgnorePattern: '^_' }],
     },
   },
+  // tests/**/*.js (TEST-1) import describe/it/expect explicitly from 'vitest' rather than
+  // relying on injected globals, so no vitestGlobals block is needed here.
+  {
+    files: ['tests/**/*.js'],
+    languageOptions: {
+      ecmaVersion: 'latest',
+      sourceType: 'module',
+    },
+    rules: {
+      ...jsRules,
+    },
+  },
 ]

@@ -9,7 +9,8 @@
     "preview": "vite preview --port 5174",
     "shot": "node tools/shot.mjs",
     "check": "node tools/check.mjs",
-    "lint": "eslint src tools"
+    "lint": "eslint src tools tests",
+    "test:unit": "vitest run"
   },
   "dependencies": {
     "puppeteer-core": "^25.9.0",
@@ -26,6 +27,7 @@
     "node": ">=20.19"
   },
   "devDependencies": {
-    "eslint": "^9.39.5"
+    "eslint": "^9.39.5",
+    "vitest": "^5.0.0"
   }
 }
