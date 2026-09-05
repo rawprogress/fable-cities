@@ -62,21 +62,19 @@ describe('generate() — GENERATORS dispatch fallback (sticky decision in AGENTS
 });
 
 describe('generate() — cityEra flat "<style>-historic" dispatch key (FUNC-2)', () => {
-  it('chinese-historic res-low/res-high use the dedicated historic recipe, not modern chinese', () => {
-    for (const type of ['res-low', 'res-high']) {
+  it('chinese-historic res-low/res-high/com-low/com-high all use dedicated historic recipes, not modern chinese', () => {
+    for (const type of ['res-low', 'res-high', 'com-low', 'com-high']) {
       const modern = build('chinese', type, 9);
       const historic = build('chinese-historic', type, 9);
       expect(historic).not.toEqual(modern);
     }
   });
 
-  it('chinese-historic com-low/com-high (no dedicated historic recipe yet) fall back to modern chinese, not American', () => {
-    for (const type of ['com-low', 'com-high']) {
-      const modernChinese = build('chinese', type, 11);
-      const historic = build('chinese-historic', type, 11);
+  it('chinese-historic office/ind (no dedicated historic or modern-chinese recipe) fall back all the way to American', () => {
+    for (const type of ['office', 'ind']) {
       const american = build('american', type, 11);
-      expect(historic).toEqual(modernChinese);
-      expect(historic).not.toEqual(american);
+      const historic = build('chinese-historic', type, 11);
+      expect(historic).toEqual(american);
     }
   });
 
