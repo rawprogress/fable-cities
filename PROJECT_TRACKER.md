@@ -39,9 +39,15 @@ two genuinely pre-industrial pairs (`german`/`american`+`historic`, NOT
 `chinese`+`historic` — a plausible ~1900s treaty port): every service type
 renames and re-costs to a period-appropriate variant (e.g. `power`→"Communal
 Mill") at a fraction of the modern upkeep, so a historic city isn't billed
-for infrastructure it couldn't have had. `FUNC-2` is fully shipped; the one
-remaining open question is whether `res-high` itself should be capped lower
-for a historic era, left as optional future polish, not a scoped task.
+for infrastructure it couldn't have had. `FUNC-2` is fully shipped, including
+a follow-up (`BUG-9`) that closed the one real gap found after it was marked
+done: `src/modules/props/PropScatter.js`'s roadside/driveway "parked car"
+props are a third, independent decoration system from `TrafficSim`/
+`demo/cars.js` and hadn't been made era-aware — it now places a parked wagon
+(`src/modules/props/PropWagon.js`) for `german`/`american`+`historic`, same
+gate as everywhere else. The one remaining open question is whether
+`res-high` itself should be capped lower for a historic era, left as
+optional future polish, not a scoped task.
 
 ## Stack
 
@@ -54,11 +60,15 @@ shipped — a throwaway server per run, checked against every shipped
 
 ## Test counts
 
-82 unit tests across 4 files under `tests/unit/` (`random`, `config`,
-`generators`, `vehicleModels` — see `TEST-1` in `BACKLOG.md` for exactly
-what each covers), plus an e2e run (`npm run test:e2e`) covering 4
-`(cityStyle, cityEra)` combos (`american`, `german`, `chinese`,
-`chinese`+`historic`).
+100 unit tests across 5 files under `tests/unit/` (`random`, `config`,
+`generators`, `vehicleModels`, `services` — see `TEST-1`/`FUNC-2` in
+`BACKLOG.md` for exactly what each covers), plus an e2e run
+(`npm run test:e2e`) covering 6 `(cityStyle, cityEra)` combos (`american`,
+`german`, `chinese`, `chinese`+`historic`, `german`+`historic`,
+`american`+`historic`). `src/modules/props/**` (PropScatter/PropAssets/
+PropCar/PropWagon) has no unit-test coverage — out of `TEST-1`'s documented
+scope (needs `world.roads`/`world.zones` APIs, not pure logic); verified
+only live, via `tools/check.mjs`/`tools/shot.mjs` and `test:e2e`.
 
 ## Pre-ship checklist
 
@@ -94,8 +104,10 @@ actual counts before trusting this paragraph if it's been a while.
   `INFRA-4` (tracker, `AGENTS.md`, ESLint) and `INFRA-10` (naming research —
   decided "Civic Weave") already shipped.
 - 🐞 Bugs: `BUG-8` (reported `?style=american&era=historic` hang — investigated
-  2026-09-05, not reproduced, left open pending recurrence). `BUG-1` through
-  `BUG-7` all shipped 2026-09-04.
+  2026-09-05, not reproduced, left open pending recurrence) is the only open
+  item. `BUG-1` through `BUG-7` all shipped 2026-09-04; `BUG-9`
+  (`PropScatter.js`'s roadside/driveway car props missed `cityEra`
+  awareness — `FUNC-2`'s own documented "known gap") shipped 2026-09-06.
 - 🔒 Security: none open — `SEC-1` (unclamped `?map=`) shipped 2026-09-04,
   `SEC-2` (`html:` escape-hatch footgun) shipped 2026-09-05.
 
@@ -136,6 +148,81 @@ actual counts before trusting this paragraph if it's been a while.
   file's own incident note.
 
 ## Recent context
+
+### 2026-09-06 (`PropScatter.js` roadside/driveway car props made era-aware — BUG-9)
+Started from a narrow ask (make `PropScatter.js`'s roadside "parked car"
+props `cityEra`-aware) whose task description claimed `german-historic`/
+`american-historic` weren't shipped at all yet and needed a full traffic-
+mode design. Checked before touching anything and found the premise stale —
+`GENERATORS`/`STYLE_VEHICLE_WEIGHTS` had no entries for either key **at the
+task's original starting point**, confirmed live via a screenshot showing a
+fully modern city. Surfaced this to Erik, who asked for the full slice to be
+built; a plan was researched and approved, and the full non-motorized-
+traffic + building-recipe + demo-decoration system was implemented and
+verified green in an isolated worktree.
+
+**Then, at the "commit and push" step, a second and more consequential
+discovery:** while that work was happening in this isolated worktree, one or
+more *other* concurrent sessions had independently built and merged the
+exact same feature straight into local `main` — and gone further (`com-low`/
+`com-high` recipes for both pairs, a two-kind `wagon`+`cart` traffic system
+with a proper horse-in-shell model, `zoning` restrictions, a services/economy
+reinterpretation pass) — with `FUNC-2` ending up marked fully shipped on
+`main`. This session's own from-scratch traffic/building/`cars.js` work was
+now redundant and would have conflicted (different `VEHICLE_SPECS.wagon`
+numbers, a missing second `cart` kind, duplicate `GENERATORS` entries) had it
+been merged as-is. Confirmed directly against `main` (not assumed) before
+doing anything: `git show main:...` on every relevant file, rather than
+trusting `BACKLOG.md`'s "fully shipped" claim or this session's own stale
+mental model.
+
+**One thing was NOT actually done anywhere, confirmed the same way:**
+`PropScatter.js` on `main` was still completely unfixed — still
+unconditionally placing `car_sedan`/etc. regardless of era — and no
+`wagon`/`cart` static prop existed in `src/modules/props/` at all. This
+matches `FUNC-2`'s own "Known gaps" bullet in `BACKLOG.md`, which explicitly
+flagged this exact gap as deliberately left for a follow-up. So the original
+narrow ask was in fact still the one genuinely open piece of work, buried
+under a much bigger (now-resolved) premise problem.
+
+**Recovery, with Erik's explicit sign-off on both points:** discarded this
+session's entire redundant branch (`git reset --hard main` — safe, since
+none of it was committed yet, all uncommitted working-tree changes in an
+isolated worktree) and rebuilt only the `PropScatter.js` fix on top of
+`main`'s actual current implementation: a new `src/modules/props/
+PropWagon.js` (`makeWagon()` — a parked wagon with a resting horse, mirroring
+`src/demo/cars.js`'s own `addParkedWagon()` rather than reinventing a design,
+and reusing already-registered `wood_slat`/`post_metal`/`fence_metal`
+materials), registered in `PropAssets.js`, wired into `PropScatter.js`'s two
+car-placement sites via a new `isWagonEra()` helper — same gate `cars.js`
+already uses. Logged as `BUG-9` in `BACKLOG.md` (a small closed follow-up
+item, not a `FUNC-2` reopen — matching the `TEST-1`→`TEST-3` precedent for a
+flagged-but-deferred gap getting its own later fix).
+
+Also resolved, before any push was attempted: Erik's "commit and push" was
+ambiguous against this repo's two non-trivial remotes — `origin` (never
+pushed, per `AGENTS.md`) and `citysphere` (a rare orphan-snapshot-only
+ceremony, per the incident logged directly below this entry). Asked and
+confirmed: "push" meant land it on local `main`, no remote push at all —
+matching how every other `FUNC-2`/`BUG`/`TEST` item in this log has shipped.
+
+Verified: `npm run lint`/`test:unit` (100/100)/`build`/`test:e2e` (6/6,
+`tools/test-e2e.mjs`'s `TARGETS` already covered both new pairs from the
+concurrent sessions' work) all clean. Live screenshots of `?demo=1&style=
+american&era=historic` (and the `german`/showcase equivalents) confirm
+wagons — not cars — at every kerb and driveway, zero console errors;
+`chinese-historic` and the modern/bare-default cities re-screenshotted
+unaffected (`npm run check` mesh count unchanged at 757 for bare default).
+
+**Lesson for future sessions, worth restating even though `AGENT_PROTOCOL.md`
+§6 already covers the general case:** before any commit/push/merge step —
+not just at session start — re-check what `main` actually contains, and
+re-verify any "still open" claim (whether from a task description, from
+memory, or from `BACKLOG.md` itself) directly against current code before
+building on it or repeating it. `BACKLOG.md` said `FUNC-2` was "fully
+shipped" and it was *almost* right — checking anyway is what caught the one
+real remaining gap instead of either skipping it or redoing everyone else's
+work.
 
 ### 2026-09-05 (Incident: a concurrent session briefly pushed raw `main` to `citysphere`, corrected by chance)
 Erik asked to push the day's work (the `BUG-8` investigation below, merged
