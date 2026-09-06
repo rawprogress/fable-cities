@@ -27,6 +27,7 @@ import {
   makeAboard, makeGardenShed,
 } from './PropDressing.js';
 import { makeCar } from './PropCar.js';
+import { makeWagon } from './PropWagon.js';
 
 const MODELS = '/assets/shared/models/';
 
@@ -541,6 +542,11 @@ export class PropAssets {
     for (const style of ['sedan', 'hatch', 'estate', 'van']) {
       K(`car_${style}`, P(makeCar(style), { tintMat: 'car_paint' }), { maxDist: 210, cap: 190, tint: true });
     }
+    // german-historic / american-historic: PropScatter's era-aware swap for the car_* kinds above
+    // (see PropScatter.js's CONTACT table and its two car-placement call sites) — mirrors
+    // src/demo/cars.js's addParkedWagon(), the demo city's own static equivalent. No per-instance
+    // tint — a wagon isn't sprayed in one of a dozen showroom colours the way a car is.
+    K('prop_wagon', P(makeWagon()), { maxDist: 200, cap: 120 });
     K('hedge', P(makeHedge(881), { tintMat: ['hedge', 'hedge_leaf'] }), { maxDist: 220, cap: 1500, tint: true });
     K('fence_picket', P(makePicketFence()), { maxDist: 210, cap: 1000 });
     K('fence_chain', P(makeChainFence()), { maxDist: 210, cap: 800 });
