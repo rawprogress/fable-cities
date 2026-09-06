@@ -28,7 +28,8 @@ export function h(spec, attrs, ...children) {
         }
       }
       else if (k === 'data' && typeof v === 'object') for (const [dk, dv] of Object.entries(v)) el.dataset[dk] = dv;
-      else if (k === 'html') el.innerHTML = v;
+      // Static, developer-authored markup only — never user- or data-derived text, since this bypasses all escaping.
+      else if (k === 'trustedHtml') el.innerHTML = v;
       else if (k.startsWith('on') && typeof v === 'function') el.addEventListener(k.slice(2).toLowerCase(), v);
       else if (k === 'text') el.textContent = v;
       else if (v === true) el.setAttribute(k, '');

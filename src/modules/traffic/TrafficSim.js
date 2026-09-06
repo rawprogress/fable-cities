@@ -11,7 +11,7 @@
  * Pedestrians walk the sidewalk lanes and wait at the kerb until the crossing is clear.
  */
 import { polyAt } from './LaneNetwork.js';
-import { VEHICLE_SPECS, VEHICLE_IDS } from './VehicleModels.js';
+import { VEHICLE_SPECS, VEHICLE_IDS, STYLE_VEHICLE_WEIGHTS } from './VehicleModels.js';
 
 const KIND = { car: 'car', box: 'van', truck: 'truck', bus: 'bus' };   // vocabulary the audio module asked for
 
@@ -30,13 +30,29 @@ function idmAccel(v, v0, gap, dv, aMax) {
   return aMax * (free - inter);
 }
 
-let TYPE_TABLE = null;
-function typeTable() {
-  if (TYPE_TABLE) return TYPE_TABLE;
+// cityStyle-keyed (and, since FUNC-2, cityEra-keyed) traffic mix: one memoized table per key
+// rather than a single module-level constant, so a Chinese city's spawn weights (heavier
+// two-wheeler share) and a German one's (more hatchbacks/wagons, fewer pickups/large SUVs) both
+// differ from the American default, and a chinese-historic city's differ again (rickshaws + a
+// heavier plain-sedan share, no motor vehicles that didn't exist yet). STYLE_VEHICLE_WEIGHTS
+// (VehicleModels.js) is the single shared table, keyed by cityStyle or '<cityStyle>-historic' —
+// a key with no entry there falls back to every id's flat VEHICLE_SPECS[id].weight, exactly the
+// previous style-agnostic behaviour, and unlisted keys all share one 'default' cache entry.
+const TYPE_TABLES = new Map();
+function typeTable(styleKey) {
+  const key = styleKey && STYLE_VEHICLE_WEIGHTS[styleKey] ? styleKey : 'default';
+  let tbl = TYPE_TABLES.get(key);
+  if (tbl) return tbl;
+  const overrides = STYLE_VEHICLE_WEIGHTS[key];
   let sum = 0;
-  TYPE_TABLE = VEHICLE_IDS.map((id) => { sum += VEHICLE_SPECS[id].weight; return { id, cum: sum }; });
-  TYPE_TABLE.total = sum;
-  return TYPE_TABLE;
+  tbl = VEHICLE_IDS.map((id) => {
+    const w = overrides && overrides[id] != null ? overrides[id] : VEHICLE_SPECS[id].weight;
+    sum += w;
+    return { id, cum: sum };
+  });
+  tbl.total = sum;
+  TYPE_TABLES.set(key, tbl);
+  return tbl;
 }
 
 export class TrafficSim {
@@ -60,25 +76,83 @@ export class TrafficSim {
     this._astar = 16;
   }
 
-  onNetwork() {
-    this.vehicles.length = 0;
-    this.peds.length = 0;
-    const n = this.net.elements.length;
+  /**
+   * The lane network was rebuilt (`net.elements`/`net.pedElements` are new arrays — see
+   * LaneNetwork.rebuild()). A single road/zone edit anywhere in the city triggers this, so instead
+   * of despawning the whole fleet we re-anchor each live vehicle/pedestrian onto its rebuilt
+   * element, matched by the element's stable id (lane ids are `${segmentId}:${dir}${rank}`, unique
+   * per road segment and unchanged unless that specific segment was touched — see
+   * RoadNetwork._refreshLanes). Only agents whose lane/connector no longer exists are dropped.
+   * `prevElements`/`prevPedElements` are the arrays as they stood immediately before the rebuild.
+   */
+  onNetwork(prevElements, prevPedElements) {
+    const net = this.net;
+
+    const laneById = new Map();
+    for (const el of net.elements) laneById.set(el.id, el.idx);
+    this._astar = Math.max(this._astar, this.vehicles.length + 4);
+    this._remapVehicles(prevElements, laneById);
+
+    const pedById = new Map();
+    for (const el of net.pedElements) pedById.set(el.id, el.idx);
+    this._remapPeds(prevPedElements, pedById);
+
+    const n = net.elements.length;
     this._bucket = new Array(n);
     this._bstamp = new Int32Array(n);
     this._touched = [];
     for (let i = 0; i < n; i++) this._bucket[i] = [];
-    const p = this.net.pedElements.length;
+    const p = net.pedElements.length;
     this._pbucket = new Array(p);
     this._pstamp = new Int32Array(p);
     this._ptouched = [];
     for (let i = 0; i < p; i++) this._pbucket[i] = [];
-    for (const node of this.net.nodes.values()) node.claims.clear();
+    for (const node of net.nodes.values()) node.claims.clear();
+  }
+
+  /** Re-anchor surviving vehicles onto the rebuilt network; drop the rest (per onNetwork above). */
+  _remapVehicles(prevElements, laneById) {
+    if (!prevElements || !prevElements.length) { this.vehicles.length = 0; return; }
+    const els = this.net.elements;
+    for (let i = this.vehicles.length - 1; i >= 0; i--) {
+      const v = this.vehicles[i];
+      const oldEl = prevElements[v.elem];
+      const newIdx = oldEl ? laneById.get(oldEl.id) : undefined;
+      if (newIdx === undefined) { this.vehicles.splice(i, 1); continue; }
+      const newEl = els[newIdx];
+      v.elem = newIdx;
+      v.s = Math.min(v.s, Math.max(0, newEl.poly.len - 0.05));
+      v.bidx = -1;
+      v.route = [newIdx];
+      v.ri = 0;
+      this._extendRoute(v);
+    }
+  }
+
+  /** Re-anchor surviving pedestrians onto the rebuilt network; drop the rest. */
+  _remapPeds(prevPedElements, pedById) {
+    if (!prevPedElements || !prevPedElements.length) { this.peds.length = 0; return; }
+    const els = this.net.pedElements;
+    for (let i = this.peds.length - 1; i >= 0; i--) {
+      const p = this.peds[i];
+      const oldEl = prevPedElements[p.elem];
+      const newIdx = oldEl ? pedById.get(oldEl.id) : undefined;
+      if (newIdx === undefined) { this.peds.splice(i, 1); continue; }
+      const newEl = els[newIdx];
+      p.elem = newIdx;
+      p.s = Math.min(p.s, Math.max(0, newEl.poly.len - 0.05));
+      p.bidx = -1;
+      p.nextElem = null;
+    }
   }
 
   // ------------------------------------------------------------------ spawning
   _pickType() {
-    const tbl = typeTable();
+    // world.cityEra (FUNC-2): same flat '<cityStyle>-historic' key generators.js's generate() uses
+    // for GENERATORS, so STYLE_VEHICLE_WEIGHTS needs no shape change to grow a per-era entry.
+    const world = this.world;
+    const styleKey = world && world.cityEra === 'historic' ? `${world.cityStyle}-historic` : world && world.cityStyle;
+    const tbl = typeTable(styleKey);
     const r = this.rng() * tbl.total;
     for (const t of tbl) if (r <= t.cum) return t.id;
     return tbl[0].id;

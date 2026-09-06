@@ -54,6 +54,62 @@ export const SERVICE_TYPES = {
 export const SERVICE_IDS = Object.keys(SERVICE_TYPES);
 export const UTILITY_IDS = ['power', 'water', 'sewage', 'garbage'];
 
+/**
+ * Styles whose `historic` era is genuinely pre-industrial — no electric grid, no piped water/sewage
+ * network, no professional police/fire departments (`ARCHITECTURE.md` §5b). `chinese-historic` is a
+ * ~1900s treaty port that plausibly had early versions of this infrastructure, so it is deliberately
+ * excluded here — the same narrow scoping `ui/toolbar.js`'s zoning-palette restriction already uses.
+ */
+export const PRE_INDUSTRIAL_STYLES = ['german', 'american'];
+
+/**
+ * Reinterpreted service definitions for a pre-industrial historic city (`FUNC-2` "services/economy"
+ * remaining scope). Same service id, same coverage/strain math, same footprint (`visuals.js` still
+ * renders the modern stand-in massing — a full re-skin is a separate, larger art task, not attempted
+ * here) — only the economic scale changes: a hamlet's well or night-watch post costs and serves an
+ * order of magnitude less than a metropolis's water tower or police headquarters. Without this, a
+ * historic-era city pays a full modern-infrastructure bill against a much smaller period-appropriate
+ * tax base and reads as catastrophically bankrupt for reasons that have nothing to do with how the
+ * player actually ran the city (see `BACKLOG.md` `FUNC-2`'s american-historic demo-economy finding).
+ * `power` is reinterpreted as a wind/water-driven communal mill (a real pre-industrial technology,
+ * not a stand-in for electricity) rather than dropped outright, so every service keeps the same
+ * dispatch shape instead of `power` needing special-case handling.
+ */
+export const HISTORIC_SERVICE_OVERRIDES = {
+  power: {
+    name: 'Communal Mill', cost: 6000, upkeep: 70, capacity: 900, radius: 260, workers: 4,
+    description: 'A wind- or water-driven mill providing motive power for grain and workshops. No electric grid exists in this era.',
+  },
+  water: {
+    name: 'Town Well', cost: 2500, upkeep: 35, capacity: 900, radius: 220, workers: 2,
+    description: 'A dug well and cistern serving the surrounding streets. No pumped mains.',
+  },
+  sewage: {
+    name: 'Nightsoil Yard', cost: 3500, upkeep: 55, capacity: 900, radius: 220, workers: 3,
+    description: 'Cart-collected waste hauled outside the walls. No treatment plant.',
+  },
+  garbage: {
+    name: 'Refuse Midden', cost: 3000, upkeep: 45, capacity: 900, radius: 220, workers: 3,
+    description: 'A collection yard for household refuse, carted out by hand.',
+  },
+  police: {
+    name: 'Night Watch Post', cost: 4000, upkeep: 65, capacity: 800, radius: 220, workers: 4,
+    description: "A watchman's post keeping the peace on foot.",
+  },
+  fire: {
+    name: 'Bucket Brigade House', cost: 3500, upkeep: 65, capacity: 800, radius: 220, workers: 4,
+    description: 'Hooks, ladders and a bucket line — volunteers, not engines.',
+  },
+  health: {
+    name: 'Apothecary', cost: 4500, upkeep: 80, capacity: 700, radius: 200, workers: 3,
+    description: 'An apothecary and herbalist tending the sick. No hospital medicine yet.',
+  },
+  education: {
+    name: 'Town School', cost: 4000, upkeep: 75, capacity: 600, radius: 180, workers: 2,
+    description: "A one-room schoolhouse for the town's children.",
+  },
+};
+
 /** Coverage falloff: full strength inside 70 % of the radius, fading to 0 at the radius. */
 export function falloff(dist, radius) {
   return smoothstep(1.0, 0.7, dist / radius);
@@ -97,6 +153,8 @@ export class ServicesModel {
       canPlace: (type, x, z, opts) => self.canPlace(type, x, z, opts),
       coverageAt: (x, z, type) => self.coverageAt(x, z, type),
       rawCoverageAt: (x, z, type) => self.rawCoverageAt(x, z, type),
+      /** Definition after any active historic-era reinterpretation (see HISTORIC_SERVICE_OVERRIDES). */
+      effectiveDef: (type) => self.effectiveDef(self.resolveType(type) || type),
       get: (id) => self._byId.get(id) || null,
       at: (x, z) => self.at(x, z),
       inRadius: (x, z, r) => self.list.filter((b) => (b.x - x) ** 2 + (b.z - z) ** 2 <= r * r),
@@ -126,10 +184,32 @@ export class ServicesModel {
     return null;
   }
 
+  /** True when the world's (style, era) is genuinely pre-industrial — see HISTORIC_SERVICE_OVERRIDES. */
+  isPreIndustrial() {
+    const w = this.world;
+    return w.cityEra === 'historic' && PRE_INDUSTRIAL_STYLES.includes(w.cityStyle);
+  }
+
+  /**
+   * Service definition after any active historic-era reinterpretation — same id, same coverage math,
+   * era-adjusted cost/upkeep/capacity/radius/workers/name/description. Everything that drives economy
+   * math or player-facing text (`canPlace`/`place`, the sim-hud build list, the info-view legend) reads
+   * a definition through here instead of `SERVICE_TYPES[id]` directly, so a historic city's placed
+   * services — including the demo city's fixed civic-block layout, which this module doesn't control —
+   * are costed at period scale without any other module needing to know about eras.
+   */
+  effectiveDef(id) {
+    const base = SERVICE_TYPES[id];
+    if (!base) return null;
+    if (!this.isPreIndustrial()) return base;
+    const ov = HISTORIC_SERVICE_OVERRIDES[id];
+    return ov ? { ...base, ...ov } : base;
+  }
+
   canPlace(type, x, z, opts = {}) {
     const id = this.resolveType(type);
     if (!id) return { ok: false, reason: `unknown service type "${type}"` };
-    const def = SERVICE_TYPES[id];
+    const def = this.effectiveDef(id);
     const world = this.world;
     const hw = def.w / 2 + 2, hd = def.d / 2 + 2;
     if (!world.inBounds(x - hw, z - hd) || !world.inBounds(x + hw, z + hd)) return { ok: false, reason: 'outside the map' };
@@ -337,6 +417,11 @@ export class ServicesModel {
   }
 
   stats() {
+    // Summed from each building's OWN recorded upkeep (set at placement time from effectiveDef()),
+    // not re-looked-up from the base SERVICE_TYPES — a historic-era building was placed at a
+    // different, lower upkeep than SERVICE_TYPES[id].upkeep would report.
+    const upkeepById = {};
+    for (const b of this.list) upkeepById[b.type] = (upkeepById[b.type] || 0) + b.upkeep;
     const out = {};
     for (const id of SERVICE_IDS) {
       out[id] = {
@@ -344,7 +429,7 @@ export class ServicesModel {
         capacity: this.capacity[id],
         demand: Math.round(this.demandServed[id]),
         strain: +this.strain[id].toFixed(3),
-        upkeep: this.counts[id] * SERVICE_TYPES[id].upkeep,
+        upkeep: upkeepById[id] || 0,
       };
     }
     return out;

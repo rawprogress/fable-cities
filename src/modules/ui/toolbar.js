@@ -13,13 +13,32 @@ export function createToolbar(hud) {
   const state = { open: null, suppress: null, lastItem: {}, active: { tool: 'select', options: {} } };
   const catBtns = new Map();
   const itemBtns = new Map();
+  const disposers = [];
+
+  // FUNC-2: the zoning taxonomy itself is inherently modern — office towers and industrial zones
+  // don't belong in 1300s Germany or the 1800s American frontier. Scoped narrowly to exactly these
+  // two (style, era) pairs, per BACKLOG.md FUNC-2 — chinese-historic (~1900s treaty port) already
+  // has a documented, deliberate fallback for office/ind (they render as the modern American
+  // recipe) and keeps offering both from the palette. This is a UI-level restriction ONLY: a cell
+  // painted office/ind before this shipped (e.g. loaded from an old save) still renders correctly
+  // via buildings/index.js's existing style/era fallback chain — nothing here touches that path or
+  // ever throws on one.
+  function isHistoricRestrictedZoning() {
+    return world.cityEra === 'historic' && (world.cityStyle === 'german' || world.cityStyle === 'american');
+  }
+  /** The zoning category's palette, filtered for the current style+era; every other category's
+   *  items pass through unchanged. Use this everywhere `cat.items` would otherwise be read. */
+  function itemsOf(cat) {
+    if (cat.id !== 'zoning' || !isHistoricRestrictedZoning()) return cat.items;
+    return cat.items.filter((it) => it.options.type !== 'office' && it.options.type !== 'ind');
+  }
 
   // ---------- dock ----------
   const dock = h('div.fc-panel.fc-dock', { role: 'toolbar', 'aria-label': 'Build tools' });
   for (const cat of CATEGORIES) {
     const b = h('button', { class: `fc-cat${cat.hue ? ' hue-' + cat.hue : ''}`, style: { '--cat': cat.color }, 'aria-label': cat.label, onClick: () => toggleCategory(cat.id) },
       h('i.fc-cat-notch'), h('span.fc-cat-plate', svg(icon(cat.icon))), h('span.fc-cat-label', cat.label), h('span.fc-key', cat.key));
-    tooltip.attach(b, () => ({ icon: cat.icon, color: cat.color, title: cat.label, key: cat.key, desc: cat.desc, stats: cat.items ? [`${cat.items.length} options`, 'Tab cycles'] : null }));
+    tooltip.attach(b, () => ({ icon: cat.icon, color: cat.color, title: cat.label, key: cat.key, desc: cat.desc, stats: cat.items ? [`${itemsOf(cat).length} options`, 'Tab cycles'] : null }));
     catBtns.set(cat.id, b);
     dock.appendChild(b);
   }
@@ -40,14 +59,14 @@ export function createToolbar(hud) {
     trayIcon.innerHTML = icon(cat.icon);
     setText(trayTitle, cat.label);
     setText(trayDesc, cat.desc);
-    for (const item of cat.items) {
+    for (const item of itemsOf(cat)) {
       const chip = item.color || null;
       // only priced items carry a price chip; zoning (free) and info views (overlays) show a clean illustration
       const costEl = item.cost ? h('div.fc-item-cost', fmtMoney(item.cost, { compact: true }) + (item.unit || '')) : null;
       // CS2-style asset preview: an illustrated 88×50 diorama with the price pinned to its corner; glyph tile as fallback.
       const tid = item.thumbId || item.id; // info views keep their map previews under a 'view:' key
       const pic = hasThumb(tid)
-        ? h('div.fc-item-thumb', { html: thumb(tid) }, h('i.fc-item-sheen'), costEl, chip ? h('i.fc-item-chipbar') : null)
+        ? h('div.fc-item-thumb', { trustedHtml: thumb(tid) }, h('i.fc-item-sheen'), costEl, chip ? h('i.fc-item-chipbar') : null)
         : h('div', { class: 'fc-item-icon' + (chip ? ' has-chip' : '') }, svg(icon(item.icon)), costEl, chip ? h('i.fc-item-chipbar') : null);
       const b = h('button', { class: 'fc-item', style: chip ? { '--chip': chip } : null, 'aria-label': item.label, onClick: () => pickItem(cat, item, { fromClick: true }) },
         pic, h('div.fc-item-label', shortLabel(item.label)));
@@ -94,7 +113,7 @@ export function createToolbar(hud) {
     }
     showTray(cat);
     // arm the last used item of this category
-    const last = state.lastItem[id] || cat.items[0];
+    const last = state.lastItem[id] || itemsOf(cat)[0];
     const already = TOOL_TO_CAT[state.active.tool] === id;
     if (!already) pickItem(cat, last);
     else highlightActive();
@@ -146,8 +165,9 @@ export function createToolbar(hud) {
     if (!state.open && !reopen()) return;
     const cat = CATEGORIES.find((c) => c.id === state.open);
     if (!cat) return;
-    const cur = cat.items.findIndex((it) => isItemActive(it));
-    const next = cat.items[(cur + dir + cat.items.length) % cat.items.length];
+    const items = itemsOf(cat);
+    const cur = items.findIndex((it) => isItemActive(it));
+    const next = items[(cur + dir + items.length) % items.length];
     pickItem(cat, next);
   }
   function isItemActive(item) {
@@ -162,7 +182,7 @@ export function createToolbar(hud) {
     const catId = TOOL_TO_CAT[state.active.tool];
     for (const [cid, b] of catBtns) setClass(b, 'is-active', cid === catId);
     const cat = CATEGORIES.find((c) => c.id === state.open);
-    if (cat) for (const item of cat.items) setClass(itemBtns.get(item.id), 'is-active', isItemActive(item));
+    if (cat) for (const item of itemsOf(cat)) setClass(itemBtns.get(item.id), 'is-active', isItemActive(item));
   }
 
   // ---------- demand (RCI) ----------
@@ -246,10 +266,16 @@ export function createToolbar(hud) {
   // The moment they start working in the world, the chooser gets out of the way; the tool stays armed
   // and the lit dock button plus the tool pill still say what is in hand.
   const canvas = hud.ctx && hud.ctx.renderer && hud.ctx.renderer.domElement;
-  if (canvas) canvas.addEventListener('pointerdown', () => { if (state.open && state.active.tool !== 'select') closeTray({ keepArmed: true }); });
+  if (canvas) {
+    const onCanvasPointerdown = () => { if (state.open && state.active.tool !== 'select') closeTray({ keepArmed: true }); };
+    canvas.addEventListener('pointerdown', onCanvasPointerdown);
+    disposers.push(() => canvas.removeEventListener('pointerdown', onCanvasPointerdown));
+  }
 
   refreshDemand();
   refreshToolState();
-  window.addEventListener('resize', () => { positionArrow(); publishTrayHeight(); });
-  return { el, tray, dock, demand, toolstate, hints, openCategory, closeTray, toggleCategory, cycleItem, reopen, refreshDemand, onToolChanged, get openId() { return state.open; }, get active() { return state.active; }, itemBtns, catBtns };
+  const onWindowResize = () => { positionArrow(); publishTrayHeight(); };
+  window.addEventListener('resize', onWindowResize);
+  disposers.push(() => window.removeEventListener('resize', onWindowResize));
+  return { el, tray, dock, demand, toolstate, hints, openCategory, closeTray, toggleCategory, cycleItem, reopen, refreshDemand, onToolChanged, get openId() { return state.open; }, get active() { return state.active; }, itemBtns, catBtns, dispose: () => { for (const off of disposers) { try { off(); } catch (_) { /* ignore */ } } } };
 }

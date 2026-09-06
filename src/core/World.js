@@ -13,6 +13,8 @@ export class World {
     this.half = this.size / 2;
     this.seed = config.seed;
     this.rng = makeRng(config.seed);
+    this.cityStyle = config.cityStyle || 'american'; // architectural style for procedural buildings (buildings module)
+    this.cityEra = config.cityEra || 'modern'; // 'modern'|'historic' — second axis crossed with cityStyle (buildings module)
     this.cellSize = 8; // one zoning cell = 8 m (Cities: Skylines grid)
 
     /** Game clock. `hour` is fractional [0, 24). speed: 0 paused, 1..3 speed steps. */
@@ -60,6 +62,8 @@ export class World {
     this.traffic = { api: null, vehicles: 0, pedestrians: 0 };
     /** City services (power, water, etc.) — simulation module. */
     this.services = { api: null, list: [], types: null, version: 0 };
+    /** Save/load of city state (FUNC-3) — persistence module. */
+    this.persistence = { api: null };
 
     /** Economy & city statistics — simulation module. */
     this.economy = {

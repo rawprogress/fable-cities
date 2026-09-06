@@ -2,16 +2,18 @@
  * buildings module — procedural zoned buildings + growth.
  *
  *   world.buildings = { version, list, api }
- *   api.spawn(lot, { level, seed, state, progress })   → building record (emits building:added)
+ *   api.spawn(lot, { level, seed, state, progress, age, builtAt })   → building record (emits building:added)
  *   api.remove(id)                                      (emits building:removed)
  *   api.fastForward(gameSeconds)                        grow instantly according to world.economy.demand
  *   + extras: get, at(x,z), levelUp, setLevel, setLots (fallback lots when no zoning module), refresh,
- *     setInfoView, stats, internals
+ *     setInfoView, stats, internals, serialize/deserialize (FUNC-3, see ARCHITECTURE.md §5c)
  *
  * Records: { id, lotId, type, level, x, y, z, yaw, w, d, height, floors, residents, jobs, state, progress,
  *            seed, age, stacks:[{x,y,z,r}], vents:[{x,y,z}] }   (stacks / vents in world coordinates — effects)
  * Events out: building:added, building:removed, building:levelup, building:completed.
- * Events in:  zones:changed (lots removed / rezoned → buildings removed), entity:selected, infoview:changed.
+ * Events in:  zones:changed (lots removed / rezoned → buildings removed), entity:selected, infoview:changed,
+ *             roads:changed (fallback-lots only: drops fallback lots whose road segment was bulldozed,
+ *             mirroring how the zoning module's own roads:changed handler invalidates its lot grid).
  *
  * Rendering: renderer.js pools (InstancedMesh per geometry × material). Building masses are persistent
  * static instances; rooftop / street detail is streamed for the buildings around the camera target
@@ -193,7 +195,14 @@ function groundFor(b) {
 
 function applyRecipe(e) {
   const b = e.b;
-  const r = generate(b, e.lot, makeRng(hash2(b.seed | 0, b.level)), { ground: groundFor(b) });
+  // world.cityEra (FUNC-2) is a second axis crossed with cityStyle: generate()'s style-keyed
+  // GENERATORS table lookup accepts a flat '<cityStyle>-historic' key with its own fallback chain
+  // (see generators.js's generate() doc comment) — build that key here rather than teaching
+  // generate() a second parameter, so a style/era combo with no dedicated recipe still resolves
+  // through the exact same single-string lookup as every other cityStyle value.
+  const world = ctxRef.world;
+  const styleKey = world.cityEra === 'historic' ? `${world.cityStyle}-historic` : world.cityStyle;
+  const r = generate(b, e.lot, makeRng(hash2(b.seed | 0, b.level)), { ground: groundFor(b) }, styleKey);
   e.recipe = r;
   b.height = Math.round(r.height * 100) / 100;
   b.floors = r.floors;
@@ -282,7 +291,9 @@ function spawn(lot, opts = {}) {
   const progress = state === 'built' ? 1 : Math.max(0, Math.min(0.999, opts.progress || 0));
   const b = {
     id, lotId: lot.id, type, level, x: lot.x, y: site.y, z: lot.z, yaw: lot.yaw || 0, w: lot.w, d: lot.d,
-    height: 0, floors: 0, residents: 0, jobs: 0, state, progress, seed, age: 0, builtAt: null,
+    height: 0, floors: 0, residents: 0, jobs: 0, state, progress, seed,
+    age: Number.isFinite(opts.age) ? Math.max(0, opts.age) : 0,
+    builtAt: Number.isFinite(opts.builtAt) ? opts.builtAt : null,
     roadSegmentId: lot.roadSegmentId != null ? lot.roadSegmentId : null, stacks: [], vents: [],
   };
   const e = { b, lot, recipe: null, refs: [], detail: null, detailStep: -1, plinth: site.plinth, duration: buildSeconds(type, level) };
@@ -388,15 +399,24 @@ function growthStep(dt) {
   // new buildings on empty lots
   const boost = starterBoost(lots.length - entries.size);
   for (const lot of lots) {
-    if (lot.buildingId != null || byLot.has(lot.id)) continue;
+    // An abandoned building (economy.js decay rule) still occupies its lot but no longer blocks it:
+    // it redevelops at the same demand-driven pace as a fresh empty lot, instead of forever.
+    let occupant = null;
+    if (lot.buildingId != null || byLot.has(lot.id)) {
+      occupant = byLot.get(lot.id);
+      if (!occupant || occupant.b.state !== 'abandoned') continue;
+    }
     if (!TYPES.includes(lot.type)) continue;
     const p = (hours / MEAN_FILL_HOURS) * demandFor(lot.type) * growthRate * boost;
     if (rng() >= p) continue;
-    const t = ctxRef.world.terrain;
-    if (t && typeof t.isWater === 'function' && t.isWater(lot.x, lot.z)) continue;
+    if (!occupant) {
+      const t = ctxRef.world.terrain;
+      if (t && typeof t.isWater === 'function' && t.isWater(lot.x, lot.z)) continue;
+    }
     let level = 1;
     if (rng() < landValue * 0.9) level++;
     if (rng() < landValue * 0.35) level++;
+    if (occupant) remove(occupant.b.id);
     spawn(lot, { level });
   }
   // construction progress and ageing
@@ -448,6 +468,49 @@ function fastForward(gameSeconds) {
   // Warm up the programs for every pool that a whole city just created, so the first frames the
   // player (or a screenshot) sees are not one long shader-compile stall.
   try { ctxRef.renderer.compile(ctxRef.scene, ctxRef.camera); } catch (err) { /* non-fatal */ }
+}
+
+// ------------------------------------------------------------------------------------------------
+// persistence (FUNC-3)
+
+/**
+ * Buildings are addressed by world position, not `id`/`lotId` — ids are reassigned on every spawn
+ * and lot ids are re-minted on every zoning rebuild (see zoning/index.js). Position is stable as
+ * long as roads + zone paint were restored first (same deterministic road/zoning generation), and
+ * `type/level/seed` is all `applyRecipe` needs to regenerate the identical mass/detail — only the
+ * lifecycle fields (state/progress/age/builtAt) are state that recipe generation cannot recover.
+ */
+function serializeBuildings() {
+  return ctxRef.world.buildings.list.map((b) => ({
+    x: +b.x.toFixed(2), z: +b.z.toFixed(2), type: b.type, level: b.level, seed: b.seed,
+    state: b.state, progress: +b.progress.toFixed(4),
+    age: +b.age.toFixed(1), builtAt: b.builtAt,
+  }));
+}
+
+function deserializeBuildings(list) {
+  if (!Array.isArray(list) || !list.length) return;
+  const zonesApi = ctxRef.world.zones && ctxRef.world.zones.api;
+  for (const rec of list) {
+    if (!rec || !Number.isFinite(rec.x) || !Number.isFinite(rec.z)) continue;
+    let lot = null;
+    if (zonesApi && typeof zonesApi.lotAt === 'function') lot = zonesApi.lotAt(rec.x, rec.z);
+    if (!lot && fallbackLots) {
+      lot = fallbackLots.find((l) => l && !l.buildingId && Math.hypot(l.x - rec.x, l.z - rec.z) < 4);
+    }
+    if (!lot || lot.buildingId != null) continue; // lot vanished, changed shape, or already taken
+    const wantConstruction = rec.state === 'construction';
+    const b = spawn(lot, {
+      level: rec.level, seed: rec.seed,
+      state: wantConstruction ? 'construction' : 'built',
+      progress: wantConstruction ? rec.progress : 1,
+      age: rec.age, builtAt: rec.builtAt,
+    });
+    // spawn() only knows 'construction' | 'built' — 'abandoned' is patched on afterwards, the same
+    // way economy.js's decay rule sets it directly on the record.
+    if (b && rec.state === 'abandoned') b.state = 'abandoned';
+  }
+  detailDirty = true;
 }
 
 // ------------------------------------------------------------------------------------------------
@@ -643,10 +706,26 @@ export async function init(ctx) {
       return { buildings: entries.size, byType, ...byState, residents, jobs, pools, instances, ...stats, version: world.buildings.version };
     },
     internals: () => ({ entries, renderer, mats, grid, fallbackLots }),
+    /** Persistence (FUNC-3): see serializeBuildings/deserializeBuildings above. */
+    serialize: serializeBuildings,
+    deserialize: deserializeBuildings,
   };
   world.buildings.api = api;
 
   offs.push(events.on('zones:changed', () => { detailDirty = true; reconcile(currentLots()); }));
+  offs.push(events.on('roads:changed', () => {
+    // No-zoning path only: the real zoning module already reacts to roads:changed itself (rebuilding
+    // its lot grid and re-emitting zones:changed, which the handler above reconciles against). Fallback
+    // lots (api.setLots / api.autoZone) have no such grid — a lot whose roadSegmentId points at a
+    // bulldozed segment would otherwise sit there forever with its building fronting a road that no
+    // longer exists. Drop those lots here, the same way a vanished lot is dropped in reconcile().
+    if (!fallbackLots || !fallbackLots.length) return;
+    const segs = world.roads && world.roads.segments;
+    if (!segs) return;
+    const before = fallbackLots.length;
+    fallbackLots = fallbackLots.filter((l) => l.roadSegmentId == null || segs.has(l.roadSegmentId));
+    if (fallbackLots.length !== before) { detailDirty = true; reconcile(currentLots()); }
+  }));
   offs.push(events.on('entity:selected', (p) => {
     const id = p && p.kind === 'building' ? p.id : null;
     selectedId = id;

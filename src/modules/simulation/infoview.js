@@ -166,7 +166,10 @@ export class InfoViewOverlay {
   /** Legend payload for the UI (and any module that tints by info view). */
   legend(type) {
     if (!type) return null;
-    const def = SERVICE_TYPES[type];
+    // Era-aware name/description (a historic city's "power" reads as "Communal Mill", etc.) — see
+    // services.js's effectiveDef()/HISTORIC_SERVICE_OVERRIDES. Returns null for a composite view
+    // ('all'/'utilities'), which has no single def to reinterpret — same as SERVICE_TYPES[type] did.
+    const def = this.services.effectiveDef(type);
     const name = def ? def.name : type === 'utilities' ? 'Utilities' : 'All services';
     const hex = '#' + (this._color || new THREE.Color(0x35d38a)).getHexString();
     return {

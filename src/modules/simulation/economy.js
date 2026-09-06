@@ -65,6 +65,20 @@ const MAX_MOVE_IN_PER_HOUR = 2;    // households per building per hour (a tower 
 const SETTLE_HOURS = 18;           // a just-finished home counts as pipeline, not oversupply, for its first day
 const TARGET_OCCUPANCY = 0.94;     // natural vacancy: a healthy city is never 100 % full
 const HOUSEHOLD_SIZES = [1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 4, 5]; // drawn per move-in, mean 2.38 ≈ HOUSEHOLD_SIZE
+
+// --- decay / abandonment --------------------------------------------------------------------------
+// Growth takes MATURE_AGE (14 game hours, buildings/index.js) to even become eligible to level up, and
+// draining a residential building to zero households under sustained max-unhappiness already takes on
+// the order of a hundred+ game hours at the leaveRate above — decay must sit well above that timescale
+// again, or a building would flicker abandoned the moment it dips empty. 240 game hours (10 game days,
+// ~80 real minutes at 1x speed) is long enough to be a deliberate, sustained collapse rather than noise.
+const ABANDON_VACANT_HOURS = 240;  // residential: consecutive hours with zero households before decay
+const ABANDON_DEMAND_HOURS = 240;  // commercial / industrial / office: consecutive hours of collapsed class demand
+const ABANDON_DEMAND_FLOOR = 0.05; // demand at/under this level counts as "collapsed"
+// Job buildings share one city-wide demand signal per class, so many of them cross the collapse
+// threshold in the same hour; this per-hour roll (after the threshold) staggers when each actually
+// abandons instead of emptying a whole industrial district in a single tick.
+const ABANDON_ROLL_CHANCE = 0.02;
 // A founding village is self-employed (shops, farms, trades). Without this floor a residential-only
 // start is 100 % unemployed, happiness falls to the clamp and the first residents move straight out.
 function informalJobs(pop) { return Math.min(45, 10 + pop * 0.08); }
@@ -240,6 +254,15 @@ export class Economy {
             st.occ = st.hh > 0 ? Math.max(0, st.occ - avg) : 0;
           }
         }
+        // decay: a building that sits fully vacant (every household has left) for a sustained
+        // stretch is abandoned — the top-of-loop guard above then excludes it from every economic
+        // tally from the next hour on, and buildings/index.js frees its lot for redevelopment.
+        if (st.hh === 0) {
+          st.vacantHours = (st.vacantHours || 0) + 1;
+          if (st.vacantHours >= ABANDON_VACANT_HOURS) b.state = 'abandoned';
+        } else {
+          st.vacantHours = 0;
+        }
         pop += st.occ;
         households += st.hh;
         if (seenTag - st.since >= SETTLE_HOURS) { settledCap += cap; settledPop += st.occ; }
@@ -257,6 +280,16 @@ export class Economy {
         st.cap = cap;
         jobs[cls] += cap;
         if (cls === 'industrial') pollutionSources.push(b);
+        // decay: no per-building job-fill is tracked (jobs are pooled city-wide), so a sustained
+        // collapse of the whole class's demand — last hour's reading; this hour's lands in step 6 —
+        // stands in for "every worker left this building".
+        const classDemand = e.demand[cls];
+        if (Number.isFinite(classDemand) && classDemand <= ABANDON_DEMAND_FLOOR) {
+          st.starvedHours = (st.starvedHours || 0) + 1;
+          if (st.starvedHours >= ABANDON_DEMAND_HOURS && this.rng() < ABANDON_ROLL_CHANCE) b.state = 'abandoned';
+        } else {
+          st.starvedHours = 0;
+        }
       }
     }
     if (bVersion !== this._lastBuildingsVersion || this._buildingSource) {
@@ -455,6 +488,92 @@ export class Economy {
   }
 
   lastBudget() { return this._lastReport; }
+
+  /**
+   * Persistence (FUNC-3): scalar economy fields + a positional sketch of `_occ` (per-building
+   * occupancy — households/workers already moved in). `_occ` is keyed by building id, which is NOT
+   * stable across a save/load (buildings/index.js reassigns ids on every respawn), so entries are
+   * captured by world position instead and remapped onto whichever building the persistence loader
+   * respawns at that spot (see deserialize below). Without this, population/jobs would silently
+   * drop to 0 after a load and re-settle from scratch over the following in-game hours.
+   */
+  serialize() {
+    const e = this.world.economy;
+    return {
+      money: e.money,
+      taxRate: { ...e.taxRate },
+      demand: { ...e.demand },
+      happiness: e.happiness,
+      education: e.education,
+      pollution: e.pollution,
+      congestion: e.congestion,
+      landValue: e.landValue,
+      occupancy: [...this._occ.values()].map((st) => ({
+        x: st.x, z: st.z, hh: st.hh, occ: st.occ, homes: st.homes,
+        vacantHours: st.vacantHours || 0, starvedHours: st.starvedHours || 0,
+      })),
+    };
+  }
+
+  /** Restore a snapshot from serialize(). Call after buildings have been respawned (position match). */
+  deserialize(data) {
+    if (!data) return;
+    const e = this.world.economy;
+    if (Number.isFinite(data.money)) e.money = data.money;
+    if (data.taxRate) Object.assign(e.taxRate, data.taxRate);
+    if (data.demand) { Object.assign(e.demand, data.demand); this._demandTarget = { ...e.demand }; }
+    if (Number.isFinite(data.happiness)) { e.happiness = data.happiness; this._happinessTarget = data.happiness; }
+    if (Number.isFinite(data.education)) e.education = data.education;
+    if (Number.isFinite(data.pollution)) e.pollution = data.pollution;
+    if (Number.isFinite(data.congestion)) e.congestion = data.congestion;
+    if (Number.isFinite(data.landValue)) e.landValue = data.landValue;
+    if (!Array.isArray(data.occupancy) || !data.occupancy.length) return;
+    const list = this.buildings();
+    for (const rec of data.occupancy) {
+      if (!rec || !Number.isFinite(rec.x) || !Number.isFinite(rec.z)) continue;
+      let best = null, bestD2 = 16; // 4 m tolerance
+      for (const b of list) {
+        if (!b || b.state === 'construction' || b.state === 'abandoned') continue;
+        const dx = b.x - rec.x, dz = b.z - rec.z;
+        const d2 = dx * dx + dz * dz;
+        if (d2 < bestD2) { bestD2 = d2; best = b; }
+      }
+      if (!best || this._occ.has(best.id)) continue;
+      const cls = zoneClass(best.type);
+      if (!cls) continue;
+      // Same capacity source hour() itself uses, so this matches what the very next tick would settle on.
+      const cap = cls === 'residential'
+        ? (Number.isFinite(best.residents) && best.residents > 0 ? best.residents : estimateCapacity(best, cls))
+        : (Number.isFinite(best.jobs) && best.jobs > 0 ? best.jobs : estimateCapacity(best, cls));
+      this._occ.set(best.id, {
+        occ: rec.occ || 0, hh: rec.hh || 0, homes: rec.homes || 0, cls, cap,
+        cov: new Float32Array(SERVICE_IDS.length), covVersion: -1, seen: 0,
+        since: -SETTLE_HOURS, // already "settled" — a restored home is not a fresh vacancy pipeline
+        x: best.x, z: best.z,
+        vacantHours: rec.vacantHours || 0, starvedHours: rec.starvedHours || 0,
+      });
+    }
+    // Immediate snapshot so the HUD doesn't flash "0 population" until the next hourly tick recomputes
+    // this properly (with coverage weighting etc.) — a coarse pre-echo of that same aggregation.
+    let pop = 0, households = 0, resCap = 0;
+    const jobs = { commercial: 0, industrial: 0, office: 0, services: this.services.totalWorkers ? this.services.totalWorkers() : 0 };
+    for (const st of this._occ.values()) {
+      if (st.cls === 'residential') { pop += st.occ; households += st.hh; resCap += st.cap; }
+      else if (jobs[st.cls] != null) jobs[st.cls] += st.cap;
+    }
+    const totalJobs = jobs.commercial + jobs.industrial + jobs.office + jobs.services;
+    const workers = pop * WORKING_SHARE;
+    const employed = Math.min(workers, totalJobs + informalJobs(pop)) * 0.98;
+    e.population = Math.round(pop);
+    e.households = households;
+    e.residentialCapacity = resCap;
+    e.jobs = totalJobs;
+    e.jobsByClass = jobs;
+    e.workers = Math.round(workers);
+    e.employed = Math.round(employed);
+    e.unemployment = workers > 1 ? clamp01(1 - employed / workers) : 0;
+    e.jobFill = totalJobs > 0 ? clamp01(employed / totalJobs) : 0;
+  }
 }
 
 export function fmt(n) {

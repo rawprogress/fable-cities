@@ -7,7 +7,7 @@
  * calls in the main pass.
  */
 import * as THREE from 'three';
-import { VEHICLE_SPECS, VEHICLE_IDS, PAINT_COLOURS, BOX_COLOURS, buildVehicleGeometry, buildWheelGeometry, buildShadowProxyGeometry, axlesOf } from './VehicleModels.js';
+import { VEHICLE_SPECS, PAINT_COLOURS, BOX_COLOURS, buildVehicleGeometry, buildWheelGeometry, buildShadowProxyGeometry, axlesOf, activeVehicleIds } from './VehicleModels.js';
 import { buildPedestrianGeometry } from './PedestrianModel.js';
 import { createVehicleMaterial, createPedestrianMaterial, createPedestrianDepthMaterial, createBeamMaterial, createGlareMaterial, createContactShadowMaterial, lampUniforms, envUniforms } from './materials.js';
 
@@ -64,6 +64,30 @@ function lampOffsets(spec) {
     return { head: [[-hw * 0.70, 1.02, spec.cabZ[1]], [hw * 0.70, 1.02, spec.cabZ[1]]],
       tail: [[-hw * 0.78, spec.boxBottom - 0.20, spec.boxZ[0]], [hw * 0.78, spec.boxBottom - 0.20, spec.boxZ[0]]] };
   }
+  if (spec.kind === 'bike') {
+    // single centred headlamp/taillight (not paired like a car) — the glare/beam code below indexes
+    // lamps.head[0..1] and lamps.tail[0..1] unconditionally, so both slots repeat the same point.
+    const headY = spec.wheelR * 0.62 + 0.46, tailY = spec.wheelR * 0.62 + 0.55;
+    return { head: [[0, headY, hz - 0.10], [0, headY, hz - 0.10]],
+      tail: [[0, tailY, -hz + 0.06], [0, tailY, -hz + 0.06]] };
+  }
+  if (spec.kind === 'rickshaw') {
+    // same single-centred-lamp shape as 'bike' above (a pedicab has no paired headlamps either) —
+    // positioned against rickshawShell()'s lower deckY (spec.wheelR * 0.5, vs. the scooter's 0.62).
+    const headY = spec.wheelR * 0.5 + 0.30, tailY = spec.wheelR * 0.5 + 0.20;
+    return { head: [[0, headY, hz - 0.05], [0, headY, hz - 0.05]],
+      tail: [[0, tailY, -hz + 0.12], [0, tailY, -hz + 0.12]] };
+  }
+  if (spec.kind === 'wagon' || spec.kind === 'cart') {
+    // FUNC-2 (german-historic / american-historic): neither kind has electric lamps — sync() still
+    // indexes lamps.head[0..1]/lamps.tail[0..1] unconditionally for every vehicle regardless of
+    // kind, so these positions exist purely so nothing reads undefined/NaN; they point at the
+    // lantern boxes wagonShell()/cartShell() (VehicleModels.js) actually build, single-centred like
+    // 'bike'/'rickshaw' above (no paired headlamps on a cart either).
+    const bedY = spec.wheelR * (spec.kind === 'wagon' ? 1.05 : 0.95) + 0.5;
+    return { head: [[0, bedY, hz - 0.6], [0, bedY, hz - 0.6]],
+      tail: [[0, bedY, -hz + 0.10], [0, bedY, -hz + 0.10]] };
+  }
   return { head: [[-hw * 0.68, spec.floor + 0.26, hz], [hw * 0.68, spec.floor + 0.26, hz]],
     tail: [[-hw * 0.72, spec.winLo - 0.42, -hz], [hw * 0.72, spec.winLo - 0.42, -hz]] };
 }
@@ -79,12 +103,24 @@ function instAttr(geom, name, size, capacity, fill) {
 
 export class TrafficRenderer {
   constructor(ctx, capacity, pedCapacity) {
-    const { engine, scene } = ctx;
+    const { engine, scene, world } = ctx;
     this.engine = engine;
     this.capacity = capacity;
     this.group = new THREE.Group();
     this.group.name = 'traffic';
     scene.add(this.group);
+
+    // FUNC-2: cityStyle/cityEra are fixed for the life of a session (see ARCHITECTURE.md §5b), so
+    // this can be resolved once here — the same '<cityStyle>-historic' key TrafficSim.js's
+    // _pickType() builds. Only ids this city could ever actually spawn (activeVehicleIds(),
+    // VehicleModels.js) get body/shadow-proxy geometry below. Without this, german-historic /
+    // american-historic (fleet: wagon + cart only) would still build full car/van/truck/bus/
+    // scooter/rickshaw meshes it will never use — and, the reason this matters rather than being
+    // just wasted GPU memory, every OTHER style/era would ALSO gain two new always-built, always-
+    // invisible meshes (wagon + cart) it never had before, breaking the requirement that adding this
+    // axis leaves a modern-era scene graph exactly as it was.
+    const styleKey = world && world.cityEra === 'historic' ? `${world.cityStyle}-historic` : world && world.cityStyle;
+    this.activeIds = activeVehicleIds(styleKey);
 
     this.paint = weightedTable(PAINT_COLOURS);
     this.box = { cols: palette(BOX_COLOURS) };
@@ -94,7 +130,7 @@ export class TrafficRenderer {
 
     // --- vehicle bodies
     this.bodies = {};
-    for (const id of VEHICLE_IDS) {
+    for (const id of this.activeIds) {
       const perType = Math.max(24, Math.ceil(capacity * Math.min(1, VEHICLE_SPECS[id].weight * 2.4 + 0.12)));
       this.bodies[id] = [0, 1].map((lod) => {
         const geom = buildVehicleGeometry(id, lod);
@@ -123,7 +159,7 @@ export class TrafficRenderer {
     this.proxyMat = new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false });
     this.proxyMat.name = 'traffic/shadow_proxy';
     this.shadowProxy = {};
-    for (const id of VEHICLE_IDS) {
+    for (const id of this.activeIds) {
       const far = this.bodies[id][1];
       const mesh = new THREE.InstancedMesh(buildShadowProxyGeometry(far.geometry), this.proxyMat, far.instanceMatrix.count);
       mesh.instanceMatrix = far.instanceMatrix;
@@ -242,7 +278,7 @@ export class TrafficRenderer {
     const drawDist = opts.drawDistance;
     const lightsOn = opts.lightsOn;
     const cx = camera.position.x, cy = camera.position.y, cz = camera.position.z;
-    for (const id of VEHICLE_IDS) { this._counts[id] = [0, 0]; }
+    for (const id of this.activeIds) { this._counts[id] = [0, 0]; }
     // Contact shadows lean away from the sun so they merge into the cast shadow rather than
     // fighting it; with the sun overhead they stay centred under the body.
     const sd = opts.sunDir;
@@ -336,7 +372,7 @@ export class TrafficRenderer {
       if (lightsOn > 0.02 && d < 300) this._beamList.push({ veh, d, q: null });
     }
 
-    for (const id of VEHICLE_IDS) {
+    for (const id of this.activeIds) {
       for (let lod = 0; lod < 2; lod++) {
         const mesh = this.bodies[id][lod];
         const n = this._counts[id][lod];

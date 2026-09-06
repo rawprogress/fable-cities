@@ -63,6 +63,7 @@ const CONTACT = {
   car_sedan: { r: [1.05, 2.35], rot: true }, car_hatch: { r: [1.02, 2.10], rot: true },
   car_estate: { r: [1.05, 2.45], rot: true }, car_van: { r: [1.12, 2.60], rot: true },
   car_covered: { r: [1.10, 2.45], rot: true },
+  prop_wagon: { r: [0.85, 2.15], rot: true },
 };
 
 /** Paved-surface grid (see markPaved): 0.9 m cells, rasterised at 0.6 m so no cell is missed. */
@@ -118,6 +119,16 @@ export class PropScatter {
   isWater(x, z) {
     const t = this.world.terrain;
     return !!(t && t.isWater && t.isWater(x, z));
+  }
+
+  /** true for the two (cityStyle, cityEra) pairs with no motor vehicles at all (FUNC-2) — german-
+   *  historic / american-historic. chinese-historic is NOT included here: it intentionally keeps
+   *  early automobiles (see VehicleModels.js's STYLE_VEHICLE_WEIGHTS), so its roadside/driveway
+   *  "parked car" props stay the ordinary car_* kinds below. Same gate `src/demo/cars.js`'s
+   *  `addParkedCar` uses for its own era-aware swap. */
+  isWagonEra() {
+    const w = this.world;
+    return w.cityEra === 'historic' && (w.cityStyle === 'german' || w.cityStyle === 'american');
   }
 
   /**
@@ -531,9 +542,10 @@ export class PropScatter {
       }
     }
 
-    // --- kerbside parked cars: one side of a local street, tight against the kerb
+    // --- kerbside parked vehicles: one side of a local street, tight against the kerb
     if (seg.type === 'local' && usable > 42) {
       const api = this.world.roads.api;
+      const wagonEra = this.isWagonEra();
       const slot = 6.4;
       const side = parkSide;
       let gap = 0;
@@ -543,18 +555,22 @@ export class PropScatter {
         if (!this.claim(seg, side, s, 2.55, 'p')) continue;
         const e = this.edge(seg, s, side);
         if (!e) continue;
-        // outer flank 0.15 m off the kerb face → the car never overhangs the sidewalk
+        // outer flank 0.15 m off the kerb face → the vehicle never overhangs the sidewalk
         const p = this.inset(e, half - def.cwHalf + 1.12 + (rng() - 0.5) * 0.1);
         const y = api.surfaceHeight ? api.surfaceHeight(p.x, p.z) : null;
-        const r = rng();
-        const id = r < 0.34 ? 'car_sedan' : r < 0.62 ? 'car_hatch' : r < 0.85 ? 'car_estate' : 'car_van';
         const flip = rng() < 0.5 ? 0 : Math.PI;
         const item = {
           x: p.x, y: y == null ? e.y - 0.21 : y, z: p.z,
           yaw: this.alongRoad(e) + flip + (rng() - 0.5) * 0.04, s: 1,
         };
-        item.tint = this.carPalette[(rng() * this.carPalette.length) | 0];
-        this.add(id, item);
+        if (wagonEra) {
+          this.add('prop_wagon', item);
+        } else {
+          const r = rng();
+          const id = r < 0.34 ? 'car_sedan' : r < 0.62 ? 'car_hatch' : r < 0.85 ? 'car_estate' : 'car_van';
+          item.tint = this.carPalette[(rng() * this.carPalette.length) | 0];
+          this.add(id, item);
+        }
       }
     }
   }
@@ -928,9 +944,13 @@ export class PropScatter {
     this.add('driveway', { x, y: y + 0.02, z, yaw: yawIn, s: 1 });
     this.markPaved(x, z, 1.35, 2.7, yawIn);        // makeApron() is 2.7 x 5.4 m
     if (rng() > 0.78) return;                                   // a few drives stay empty
+    const item = { x, y, z, yaw: yawIn + (rng() < 0.5 ? 0 : Math.PI) + (rng() - 0.5) * 0.05, s: 1 };
+    if (this.isWagonEra()) {
+      this.add('prop_wagon', item);
+      return;
+    }
     const r = rng();
     const id = r < 0.3 ? 'car_sedan' : r < 0.56 ? 'car_hatch' : r < 0.8 ? 'car_estate' : r < 0.92 ? 'car_van' : 'car_covered';
-    const item = { x, y, z, yaw: yawIn + (rng() < 0.5 ? 0 : Math.PI) + (rng() - 0.5) * 0.05, s: 1 };
     if (id !== 'car_covered') item.tint = this.carPalette[(rng() * this.carPalette.length) | 0];
     this.add(id, item);
   }

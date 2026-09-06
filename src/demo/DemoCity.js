@@ -68,7 +68,14 @@ export async function buildDemoCity(ctx) {
   const gfxReady = gfx.load().catch((err) => { console.error('[demo] gfx load failed', err); return null; });
   const phase = {};
   let tMark = performance.now();
-  const mark = (name) => { const n = performance.now(); phase[name] = Math.round(n - tMark); tMark = n; };
+  // BUG-8: logged live (not just in the final summary line) behind ?debug=1 so a hang mid-build
+  // shows which phase never returned, instead of only ever seeing the summary a completed run prints.
+  const mark = (name) => {
+    const n = performance.now();
+    phase[name] = Math.round(n - tMark);
+    tMark = n;
+    if (config.debug) console.info(`[demo] phase ${name} took ${phase[name]}ms`);
+  };
 
   // ------------------------------------------------------------------ 1. site + local frame
   const site = pickSite(terrain, world);
