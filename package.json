@@ -23,7 +23,6 @@
     "type": "git",
     "url": "https://github.com/rawprogress/fable-cities.git"
   },
-  "homepage": "https://fablecities.rawscollections.com",
   "engines": {
     "node": ">=20.19"
   },

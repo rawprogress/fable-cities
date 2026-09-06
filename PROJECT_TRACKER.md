@@ -149,6 +149,25 @@ actual counts before trusting this paragraph if it's been a while.
 
 ## Recent context
 
+### 2026-09-06 (autonomous cleanup sprint — `INFRA-9` shipped)
+Erik-authorized cleanup sprint, one item only: `INFRA-9` (stale upstream-
+author links in `package.json` `homepage` and README's live-play badge/
+note). No Erik-owned deploy exists yet — `INFRA-1` (the rename/deploy
+decision) is still open and gated on Erik's go-ahead — so per `INFRA-9`'s
+own "or be removed until then" fallback, both were removed rather than
+repointed: `package.json`'s `homepage` field deleted; README's "▶ play it
+live" badge removed and its "Play it now" note-block line replaced with a
+pointer to the existing "Quick start" section. `repository.url` and the
+LICENSE/THIRD-PARTY-NOTICES.md MIT/rawprogress attribution were left
+untouched (out of this item's scope). Worked in an isolated worktree
+(`.claude/worktrees/cleanup-sprint`, branch
+`cleanup/2026-09-06-backlog-items`) off local `main`, per this repo's
+`EnterWorktree`-base-ref pitfall note above. Full pre-flight gate run and
+green: `lint` (0 errors, pre-existing warnings only), `test:unit` (100/100),
+`build`, `test:e2e` (exit 0, all 6 targets). One commit, pushed to the
+branch (not `main`), PR opened against `rawprogress/fable-cities` for
+Erik's review — not merged.
+
 ### 2026-09-06 (`PropScatter.js` roadside/driveway car props made era-aware — BUG-9)
 Started from a narrow ask (make `PropScatter.js`'s roadside "parked car"
 props `cityEra`-aware) whose task description claimed `german-historic`/

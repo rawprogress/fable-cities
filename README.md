@@ -14,7 +14,6 @@ Three.js, and a team of AI agents that build and critique their own work.
 <img src="https://img.shields.io/badge/assets-CC0%20only-4c9a2a?style=flat-square" alt="CC0 assets">
 <img src="https://img.shields.io/badge/built%20with-Claude%20Code-d97757?style=flat-square" alt="Built with Claude Code">
 <img src="https://img.shields.io/badge/status-in%20development-e0a800?style=flat-square" alt="Status: in development">
-<a href="https://fablecities.rawscollections.com"><img src="https://img.shields.io/badge/▶%20play%20it-live-4c9a2a?style=flat-square" alt="Play it live"></a>
 <a href="PROMPT.md"><img src="https://img.shields.io/badge/read-the%20prompt-5b5bd6?style=flat-square" alt="Read the prompt"></a>
 
 <br><br>
@@ -47,7 +46,7 @@ Three.js, and a team of AI agents that build and critique their own work.
 <br>
 
 > [!NOTE]
-> **▶ Play it now: https://fablecities.rawscollections.com**
+> No public live deploy yet — run it locally via `npm run dev` (see below).
 > Desktop recommended, and the first load pulls ~160 MB of textures, so give it a minute.
 >
 > Everything ships at once when the game is finished — engine, modules, assets and the agent tooling.
