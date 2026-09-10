@@ -74,8 +74,83 @@ export const QUALITY = {
     density: 0.7, reflections: false, particles: 0.6, textureSize: 1024,
     propDensity: 0.7, lightBudget: 16,
   },
+  /**
+   * `high` runs THREE cascades, not four, and the reason is the TRIANGLE budget, not draw calls.
+   *
+   * (Correcting an earlier version of this comment, which claimed the fourth cascade was needed to
+   * get under "the ≤1500 draw-call budget in §9". Both halves were wrong: the budget lives in
+   * ARCHITECTURE.md §3 and is ≤2500 draw calls / ≤8 M triangles, and at four cascades draw calls
+   * measured 1580 / 1634 — never over. Nothing here was ever a draw-call problem.)
+   *
+   * What the cascades actually cost is geometry. Every shadow caster is re-submitted once per
+   * cascade, and §3's counts are ACCUMULATED over all passes. Measured at 1920x1080, quality=high,
+   * seed 1337, mean over 80 frames, by disabling each cascade light in turn at the `civic` preset:
+   *
+   *     3 shadow passes            4.06 M triangles     722 draw calls
+   *     ...of a frame that totals  8.12 M triangles    1548 draw calls
+   *
+   * So shadows are HALF the triangle budget, and a fourth cascade costs ~1.3 M more — which no
+   * other lever measured comes close to refunding. Note §3 describes the frame as "4 shadow
+   * cascades + GTAO + water reflection + main"; three is a deliberate deviation from that shape,
+   * taken because four cannot fit the 8 M ceiling on this scene.
+   *
+   * Levers measured and rejected on the way here, so nobody re-runs them:
+   *   road station density (the 2 cm chord tolerance in RoadMesher)  0.01 M — curvature and the
+   *                                                                 8 m max step set the spacing,
+   *                                                                 not terrain; a 7.5x looser
+   *                                                                 tolerance changed nothing
+   *   shadowDistance 1000, keeping 4 cascades                        drops distant shadows and
+   *                                                                 still does not fit
+   *   perfect material atlasing across every shader family           ~-65 draw calls, 0 triangles —
+   *                                                                 the 51 live building pools span
+   *                                                                 21 distinct shader programs, so
+   *                                                                 only 12 pools can ever merge
+   *
+   * The cost is real and near-field: the same 2048² maps now cover 1400 m in three slices, so the
+   * near cascade spans 204 m instead of 150 m and its texels are ~26% coarser. Measured against the
+   * same frame, that is 1.40/255 mean and 3.0% of pixels beyond a threshold of 8, against a
+   * 0.15/0.24% noise floor — visible to a measurement, hard to find by eye, and tree, vehicle and
+   * kerb shadows all still read. `medium` has always shipped three cascades.
+   *
+   * To trade the budget back for shadow resolution, set this to 4. Nothing else depends on it.
+   */
+  /**
+   * `pixelRatio` is 1.0, not 1.5, and this is the single largest performance decision in the file.
+   *
+   * `Engine.js` sets `min(window.devicePixelRatio, q.pixelRatio)`. On a non-Retina display that
+   * clamps to 1 and 1.5 never did anything. On the Apple Silicon laptop §3 names as the target it
+   * does NOT clamp: devicePixelRatio is 2, so a 1920x1080 canvas was allocating a 2880x1620 drawing
+   * buffer — 2.25x the pixels of the "@1080p" the budget is written against — and every per-pixel
+   * cost in the frame scales with it. Measured on the demo city, `city` preset, hour 14, an M1 Pro
+   * with vsync disabled and `gl.finish()` per frame, `?perfguard=0`, each arm a SEPARATE FRESH
+   * PAGE LOAD at devicePixelRatio 2 (the value below actually differed between the two runs):
+   *
+   *     pixelRatio 1.5   2880x1620   49.4 ms/frame   20.2 fps      <- as shipped
+   *     pixelRatio 1.0   1920x1080   30.2 ms/frame   33.1 fps      <- -19.2 ms, 39%
+   *
+   * Fresh loads, NOT a runtime `setPixelRatio` sweep. Toggling it live read 89.7 -> 47.5 ms
+   * and both arms were inflated: changing it reallocates every composer render target, and
+   * that churn lands inside the measurement window. An A/B arm that reallocates GPU memory
+   * has to be measured from a clean start or not at all.
+   *
+   * On a non-Retina display this changes nothing — `min()` already clamped 1.5 to 1 — so the
+   * frame there stays 30.1 ms. The entire win is Retina users no longer rendering 2.25x the
+   * pixels the budget is written against.
+   *
+   * Twenty fps is not a quality setting, and the thing it was buying is
+   * supersampling — which ARCHITECTURE §9 does not ask for anywhere. It asks for photographic
+   * materials, plausible shadows, atmospheric depth, night lighting, dense vegetation and subtle
+   * post. All of those survive at 1.0; SMAA is still in the chain and matters more here, not less.
+   *
+   * This also beats what `perfguard` would otherwise do. Left at 1.5 the guard sees a sustained
+   * miss and steps the WHOLE preset down (high -> medium), which costs density, shadow distance,
+   * texture size and cascade count as well. Capping the buffer keeps every one of those and gives
+   * up only the supersample.
+   *
+   * `ultra` still ships pixelRatio 2 — supersampling belongs there, on hardware chosen for it.
+   */
   high: {
-    name: 'high', pixelRatio: 1.5, shadowMapSize: 2048, cascades: 4, shadowDistance: 1400,
+    name: 'high', pixelRatio: 1.0, shadowMapSize: 2048, cascades: 3, shadowDistance: 1400,
     gtao: true, bloom: true, smaa: true, anisotropy: 16, drawDistance: 5000,
     density: 1.0, reflections: true, particles: 1.0, textureSize: 2048,
     propDensity: 1.0, lightBudget: 32,

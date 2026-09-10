@@ -7,8 +7,49 @@ import * as THREE from 'three';
 import { mergeRaw } from './GeomBuilder.js';
 import { buildSegmentPieces, buildJunctionPieces, layoutFor } from './RoadMesher.js';
 
+/**
+ * Batching tile, metres. Geometry is grouped per tile AND per material, so the tile size trades two
+ * budgeted quantities against each other: bigger tiles mean fewer meshes (fewer DRAW CALLS, since
+ * mesh count is tiles x materials) but coarser frustum culling, because a tile that is one-tenth
+ * visible still submits all of its geometry (more TRIANGLES).
+ *
+ * ARCHITECTURE.md §3 budgets both, accumulated over every pass of a frame: <= 2500 draw calls and
+ * <= 8 M triangles. Draw calls are the one with room; triangles are the one that binds. Measured on
+ * the demo city at 1080p, quality high, mean of 32 frames, at the two densest camera presets:
+ *
+ *                civic                      junction
+ *              calls    triangles         calls    triangles
+ *   TILE 128    1703      8.49 M           1845      7.77 M
+ *   TILE 256    1537      8.63 M           1545      7.84 M
+ *   TILE 512    1465      8.90 M           1433      7.95 M
+ *
+ * So 256 stays. A previous revision of this file raised it to 512 to buy draw calls, which was the
+ * wrong direction: it spent the binding budget to relieve the one with ~1000 calls of headroom.
+ * 128 is better still on triangles, but only by 0.14 M, for 166 more draw calls and 580 road meshes
+ * against 239 — not worth the mesh count for a change that does not reach the budget either way.
+ *
+ * Road-build cost does not measurably regress with tile size — medians 597 / 656 / 566 ms at
+ * 256 / 512 / 1024, differences inside the run-to-run spread, because an edit is dominated by
+ * terrain conforming rather than re-batching.
+ */
 const TILE = 256;
-const CAST_SHADOW = new Set(['barrier', 'barrier_base', 'guardrail', 'curb', 'granite']);
+/**
+ * Which road materials are submitted to the shadow cascades. `curb` is deliberately NOT here.
+ *
+ * A kerb is a ~12 cm upstand, and casting it costs 0.194 M of the accumulated triangle budget at
+ * `civic` — every kerb tile is re-submitted once per cascade — for a hairline band that is already
+ * drawn twice over by cheaper means: `sweepEdge` bakes the kerb's own contact shadow into the
+ * roadside grit (see RoadMesher), and the GTAO pre-pass darkens the kerb/carriageway junction. Cut
+ * it and the kerb still reads as a raised edge; keep it and `civic` sits over §3's 8 M ceiling.
+ *
+ * Measured at 1920x1080, quality=high, seed 1337, mean over 80 frames — the three road casters that
+ * actually matter are NOT the kerb, so they stay:
+ *     street trees   0.560 M    dappled shade, the most valuable shadow in the scene
+ *     street lamps   0.278 M    long, legible mast shadows at low sun
+ *     curb           0.194 M    REMOVED — a hairline, already baked
+ *     barrier / barrier_base / guardrail / granite   ~0.00 M each
+ */
+const CAST_SHADOW = new Set(['barrier', 'barrier_base', 'guardrail', 'granite']);
 const _m = new THREE.Matrix4();
 const _q = new THREE.Quaternion();
 const _s = new THREE.Vector3();
@@ -138,10 +179,19 @@ export class RoadRenderer {
         mesh.receiveShadow = true;
         mesh.castShadow = CAST_SHADOW.has(mat);
         mesh.matrixAutoUpdate = false;
-        // large static geometry shows up in planar water reflections; the fading skirt is kept out of the
-        // GTAO pre-pass (it would leave an AO halo along the fade) — the main camera renders that layer too
+        // the fading skirt is kept out of the GTAO pre-pass (it would leave an AO halo along the
+        // fade) — the main camera renders that layer too
         if (mat === 'skirt') mesh.layers.set(this.engine.LAYER_NO_AO);
-        mesh.layers.enable(this.engine.LAYER_REFLECTED);
+        /**
+         * Road SURFACES stay out of the planar water reflection. A carriageway is flat and sits at
+         * or just above the waterline, so it presents itself to the mirrored camera almost edge-on
+         * and contributes a sliver of dark asphalt to a half-resolution, normal-distorted target.
+         * It cost 40 of the frame's draw calls — the single largest contributor to that pass —
+         * for something you cannot pick out of the water.
+         *
+         * The vertical roadside furniture (lamps, posts, masts, street trees) DOES reflect and
+         * keeps its layer below: those are the shapes that actually read on the water.
+         */
         tile.group.add(mesh);
         tile.meshes.set(mat, mesh);
       } else {
