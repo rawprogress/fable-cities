@@ -296,10 +296,24 @@ export class RoadNetwork {
     }
     if (!clean.length) return [];
     const nodes = clean.map((t) => { seg.curve.getPointAt(t, _p); return this._createNode(_p.x, _p.z); });
+    // a split keeps the road where it was: new nodes sit on the old profile, the pieces inherit it
+    const keep = seg.profileFinal && (seg.rawHeights || seg.heights);
+    if (keep) clean.forEach((t, k) => { nodes[k].y = this._rawHeightAt(seg, t * L); });
     const chain = [this.nodes.get(seg.a), ...nodes, this.nodes.get(seg.b)];
     const us = [0, ...clean, 1];
     this._removeSegmentInternal(seg);
-    for (let i = 0; i < chain.length - 1; i++) this._addSegment(chain[i], chain[i + 1], type, seg.curve.slice(us[i], us[i + 1]));
+    for (let i = 0; i < chain.length - 1; i++) {
+      const child = this._addSegment(chain[i], chain[i + 1], type, seg.curve.slice(us[i], us[i + 1]));
+      if (!keep) continue;
+      const off = us[i] * L, n = child.heights.length - 1, ds = child.heightStep;
+      const h = new Float32Array(n + 1);
+      for (let j = 0; j <= n; j++) h[j] = this._rawHeightAt(seg, Math.min(L, off + j * ds));
+      child.rawHeights = h;
+      child.heights = Float32Array.from(h);
+      child.y0 = chain[i].y;
+      child.profileFinal = true;
+      this._buildPoints(child);
+    }
     return nodes;
   }
 
@@ -484,7 +498,10 @@ export class RoadNetwork {
     }
     // 1. natural (unpadded) height profiles; 2. trims; 3. pad planes; 4. blend profiles onto the pads;
     // 5. re-solve so mouth frames and corner heights sit on the pads
-    for (const sid of touchedSegs) { const seg = this.segments.get(sid); if (seg) this._computeHeights(seg); }
+    // natural height profiles: only for segments that do not have one yet. An existing road keeps its
+    // profile — re-measuring it from ground it has already cut its bed into would sink it (and its
+    // verge) by the bed depth every time another road connects to it.
+    for (const sid of touchedSegs) { const seg = this.segments.get(sid); if (seg && !seg.profileFinal) this._computeHeights(seg); }
     for (const node of touched) computeJunction(node, this);
     for (const node of touched) this._nodeGradient(node);
     for (const sid of touchedSegs) { const seg = this.segments.get(sid); if (seg) this._applyPads(seg); }
@@ -502,6 +519,7 @@ export class RoadNetwork {
       this.dirtySegments.add(sid);
     }
     this._conformTerrainFor(touchedSegs, this._touchedNodes);
+    for (const sid of touchedSegs) { const seg = this.segments.get(sid); if (seg) seg.profileFinal = true; }
     this._laneGraphCache = null;
     this.world.roads.version++;
     const added = this._batchAdded.filter((id) => this.segments.has(id));
