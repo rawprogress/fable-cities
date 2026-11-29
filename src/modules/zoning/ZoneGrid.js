@@ -250,7 +250,9 @@ export class ZoneGrid {
   /**
    * A point counts as occupied only when all four surrounding raster samples are inside a footprint,
    * i.e. it lies ≥ ~0.1 m inside a road (the stamp radius carries a +0.6 m margin for the 1 m raster).
-   * Points outside a footprint can never be flagged — no false positives from quantisation.
+   * Because the stamps reach up to 0.6 m past the true footprint, a point less than 0.6 m outside a
+   * road that isn't axis-aligned CAN be flagged. Callers keep their test points more than 0.6 m
+   * clear of the edge they test (see `_blocked`).
    */
   _occupied(x, z) {
     const fx = x + this._occHalf, fz = z + this._occHalf;
@@ -267,7 +269,10 @@ export class ZoneGrid {
     const q = c.corners;
     if (this._occ) {
       if (this._occupied(c.x, c.z)) { st.blockedRoad++; return true; }
-      const S = 0.93;
+      // Probe points pulled ~0.8 m in from each edge of a full 8 m cell. At 0.93 they sat only 0.28 m outside the
+      // kerb, inside the raster's 0.6 m stamp margin, so on any road that isn't axis-aligned (or on
+      // a curve) kerb cells were falsely flagged as road and their whole column was dropped.
+      const S = 0.8;
       for (let e = 0; e < 4; e++) {
         const ax = q[e * 2], az = q[e * 2 + 1];
         const bx = q[((e + 1) % 4) * 2], bz = q[((e + 1) % 4) * 2 + 1];
