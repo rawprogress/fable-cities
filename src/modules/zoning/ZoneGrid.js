@@ -12,10 +12,12 @@
  * Painted cells of one type are merged into lots of 2×2 … 4×4 cells that always touch the road with
  * their front row; lot ids (and attached buildings) survive repaints while their footprint is unchanged.
  */
+import * as THREE from 'three';
 import { hash2, hashString, makeRng } from '../../shared/random.js';
 import { ZONE_BY_INDEX, zoneIndexOf } from './ZoneTypes.js';
 
 export const DEPTH = 4;
+const _bp = new THREE.Vector3(), _bt = new THREE.Vector3();
 const EDGE_STEP = 2; // metres between road-edge samples
 const MIN_AREA_FRAC = 0.42; // drop cells squashed below this fraction of a full cell (inner side of tight curves)
 const CONFLICT_DIST = 6.4; // centre distance below which two cells of different frames are considered overlapping
@@ -158,9 +160,13 @@ export class ZoneGrid {
       es[j] = j ? es[j - 1] + Math.hypot(e.x - ex[j - 1], e.z - ez[j - 1]) : 0;
     }
     const Le = es[n - 1];
-    const count = Math.floor(Le / CELL + 1e-6);
+    // Cells continue the grid of the road this segment was cut from: a side street or crossing splits
+    // a road into pieces of one shared base curve, and restarting the 8 m grid at the cut would shift
+    // every cell (and every lot and building) beyond it by up to 8 m.
+    const s0 = this._gridPhase(seg, side);
+    const count = Math.floor((Le - s0) / CELL + 1e-6);
     if (count < 1) return null;
-    const frame = { seg: seg.id, side, count, cells: new Array(count * DEPTH).fill(null), s: new Float64Array(count + 1), edgeY: new Float64Array(count + 1), length: Le, width: seg.width, type: seg.type, sign: 1 };
+    const frame = { seg: seg.id, side, count, cells: new Array(count * DEPTH).fill(null), s: new Float64Array(count + 1), edgeY: new Float64Array(count + 1), length: Le, width: seg.width, type: seg.type, sign: 1, phase: s0 };
     let cursor = 1;
     const edgeAt = (s, out) => {
       while (cursor < n - 1 && es[cursor] < s) cursor++;
@@ -177,9 +183,9 @@ export class ZoneGrid {
     };
     const E0 = { x: 0, y: 0, z: 0, nx: 0, nz: 0 }, E1 = { x: 0, y: 0, z: 0, nx: 0, nz: 0 };
     for (let i = 0; i < count; i++) {
-      const s0 = i * CELL, s1 = s0 + CELL;
-      frame.s[i] = s0; frame.s[i + 1] = s1;
-      edgeAt(s0, E0); edgeAt(s1, E1);
+      const s0c = s0 + i * CELL, s1 = s0c + CELL;
+      frame.s[i] = s0c; frame.s[i + 1] = s1;
+      edgeAt(s0c, E0); edgeAt(s1, E1);
       frame.edgeY[i] = E0.y; frame.edgeY[i + 1] = E1.y;
       for (let k = 0; k < DEPTH; k++) {
         const d0 = k * CELL, d1 = d0 + CELL;
@@ -202,6 +208,33 @@ export class ZoneGrid {
       }
     }
     return frame;
+  }
+
+  /**
+   * Where along this segment's edge the first cell starts (0 … CELL). A segment that is a piece of a
+   * longer road (split by a junction) measures the edge from the start of the shared base curve, so
+   * its cells land exactly where the unsplit road had them. A road of its own starts at 0.
+   */
+  _gridPhase(seg, side) {
+    const c = seg.curve;
+    if (!c || !c.isRoadCurve || !c.base || !(c.u0 > 1e-6)) return 0;
+    const base = c.base;
+    const lat = Math.sign(side || 1) * seg.width * 0.5;
+    const pre = c.u0 * base.getLength();
+    const m = Math.max(1, Math.ceil(pre / EDGE_STEP));
+    let len = 0, px = 0, pz = 0;
+    for (let j = 0; j <= m; j++) {
+      const u = (j / m) * c.u0;
+      base.getPointAt(u, _bp);
+      base.getTangentAt(u, _bt);
+      const l = Math.hypot(_bt.x, _bt.z) || 1;
+      const x = _bp.x - (_bt.z / l) * lat, z = _bp.z + (_bt.x / l) * lat;
+      if (j) len += Math.hypot(x - px, z - pz);
+      px = x; pz = z;
+    }
+    const r = len % this.cell;
+    const s0 = r < 1e-6 ? 0 : this.cell - r;
+    return s0 > this.cell - 1e-6 ? 0 : s0;
   }
 
   /** Rasterise every road footprint (incl. junction fillets) into a 1 m occupancy grid. */
@@ -474,6 +507,8 @@ export class ZoneGrid {
   rebuildLots() {
     const t0 = performance.now();
     const prev = this.lotByKey;
+    const prevByCol = new Map(); // first kerb column → previous lot
+    for (const l of this.lots) if (l.colKeys && l.colKeys.length) prevByCol.set(l.colKeys[0], l);
     const lots = [], byKey = new Map();
     for (const c of this.cells) { c.lot = -1; c.edges = 0; }
     for (const fr of this.frames) {
@@ -488,6 +523,9 @@ export class ZoneGrid {
         while (d < DEPTH) { const c = fr.cells[i * DEPTH + d]; if (!c || c.type !== T) break; d++; }
         colDepth[i] = d; colType[i] = T;
       }
+      // Kerb-cell positions identify columns across rebuilds (the cell grid is anchored to the road,
+      // see _gridPhase), so a lot that still fits where it was can be kept as it is.
+      const colKey = (col) => { const c = fr.cells[col * DEPTH].corners; return `${Math.round(c[0] * 4)}:${Math.round(c[1] * 4)}`; };
       let i = 0;
       while (i < n) {
         if (colDepth[i] < 2) { i++; continue; }
@@ -496,39 +534,32 @@ export class ZoneGrid {
         while (end < n && colType[end] === T && colDepth[end] >= 2) end++;
         const rec = ZONE_BY_INDEX[T];
         const L = end - i;
-        // Exact left-to-right packing of this frontage run: a lot is a rectangle, so its depth is the
-        // shallowest column it spans. Dynamic programming over the widths 2…4 maximises the number of
-        // painted cells that actually become buildable parcels (no zoned cell is stranded unless the
-        // geometry makes it impossible), while the seeded width preference keeps the type's character.
-        const depthAt = (p, w) => { let dd = DEPTH; for (let j = p; j < p + w; j++) dd = Math.min(dd, colDepth[i + j]); return dd; };
-        const wantAt = (p) => {
-          const a0 = fr.cells[(i + p) * DEPTH].corners;
-          const rng = makeRng(hash2(hashString(`${Math.round(a0[0])},${Math.round(a0[1])},${T}`), this.world.seed | 0));
-          return rec.width[0] + Math.floor(rng() * (rec.width[1] - rec.width[0] + 1));
-        };
-        const best = new Float64Array(L + 1);
-        const choice = new Int8Array(L + 1);
-        for (let p = L - 1; p >= 0; p--) {
-          if (L - p < 2) { best[p] = -1.5; continue; } // a single leftover column can never be a lot
-          const want = wantAt(p);
-          let bs = -1e9, bw = 0;
-          for (let w = 2; w <= Math.min(DEPTH, L - p); w++) {
-            const dd = depthAt(p, w);
-            let sc = w * dd + best[p + w];
-            if (w < rec.width[0] || w > rec.width[1]) sc -= 1.2;
-            if (w === want) sc += 0.6;
-            if (sc > bs) { bs = sc; bw = w; }
-          }
-          best[p] = bs; choice[p] = bw;
+        const keys = [];
+        for (let p = 0; p < L; p++) keys.push(colKey(i + p));
+        // 1. keep previous lots whose columns are all still here, same type, deep enough. Re-packing
+        //    the whole run instead would move lots far from any change (packing runs end to end) and
+        //    every moved lot loses its building.
+        const keep = [];
+        for (let p = 0; p < L;) {
+          const old = prevByCol.get(keys[p]);
+          let ok = old && old.type === rec.id && old.colKeys && p + old.colKeys.length <= L;
+          if (ok) for (let q = 0; q < old.colKeys.length; q++) if (keys[p + q] !== old.colKeys[q] || colDepth[i + p + q] < old.depth) { ok = false; break; }
+          if (ok) { keep.push({ p, w: old.colKeys.length, d: old.depth }); p += old.colKeys.length; } else p++;
         }
-        for (let p = 0; p < L && choice[p]; ) {
-          const w = choice[p];
-          const d = Math.max(2, Math.min(depthAt(p, w), DEPTH));
-          const lot = this._makeLot(fr, i + p, w, d, T, prev, byKey);
+        // 2. pack the columns between kept lots
+        const placed = [];
+        let from = 0;
+        for (const k of [...keep, { p: L, w: 0 }]) {
+          if (k.p > from) for (const q of this._packRun(fr, i, from, k.p, colDepth, rec)) placed.push(q);
+          if (k.w) placed.push(k);
+          from = k.p + k.w;
+        }
+        for (const q of placed) {
+          const lot = this._makeLot(fr, i + q.p, q.w, q.d, T, prev, byKey);
+          lot.colKeys = keys.slice(q.p, q.p + q.w);
           lot.index = lots.length;
           lots.push(lot);
           byKey.set(lot.key, lot);
-          p += w;
         }
         i = end;
       }
@@ -559,6 +590,45 @@ export class ZoneGrid {
     this.stats.lotCells = lc; this.stats.zonedCells = zc;
     this.stats.coverage = zc ? Math.round((lc / zc) * 1000) / 1000 : 1;
     this.stats.lotMs = Math.round((performance.now() - t0) * 10) / 10;
+  }
+
+  /**
+   * Exact left-to-right packing of run columns [a, b) (run starts at frame column i0): a lot is a
+   * rectangle, so its depth is the shallowest column it spans. Dynamic programming over widths 2…4
+   * maximises the number of painted cells that become buildable parcels, while the seeded width
+   * preference keeps the type's character. Returns [{ p, w, d }] (p relative to the run).
+   */
+  _packRun(fr, i0, a, b, colDepth, rec) {
+    const L = b - a;
+    if (L < 2) return [];
+    const depthAt = (p, w) => { let dd = DEPTH; for (let j = p; j < p + w; j++) dd = Math.min(dd, colDepth[i0 + a + j]); return dd; };
+    const wantAt = (p) => {
+      const c0 = fr.cells[(i0 + a + p) * DEPTH].corners;
+      const rng = makeRng(hash2(hashString(`${Math.round(c0[0])},${Math.round(c0[1])},${rec.index}`), this.world.seed | 0));
+      return rec.width[0] + Math.floor(rng() * (rec.width[1] - rec.width[0] + 1));
+    };
+    const best = new Float64Array(L + 1);
+    const choice = new Int8Array(L + 1);
+    for (let p = L - 1; p >= 0; p--) {
+      if (L - p < 2) { best[p] = -1.5; continue; } // a single leftover column can never be a lot
+      const want = wantAt(p);
+      let bs = -1e9, bw = 0;
+      for (let w = 2; w <= Math.min(DEPTH, L - p); w++) {
+        const dd = depthAt(p, w);
+        let sc = w * dd + best[p + w];
+        if (w < rec.width[0] || w > rec.width[1]) sc -= 1.2;
+        if (w === want) sc += 0.6;
+        if (sc > bs) { bs = sc; bw = w; }
+      }
+      best[p] = bs; choice[p] = bw;
+    }
+    const out = [];
+    for (let p = 0; p < L && choice[p];) {
+      const w = choice[p];
+      out.push({ p: a + p, w, d: Math.max(2, Math.min(depthAt(p, w), DEPTH)) });
+      p += w;
+    }
+    return out;
   }
 
   _makeLot(fr, i0, w, d, T, prev, byKey) {
